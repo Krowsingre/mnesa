@@ -33,7 +33,11 @@ final class Probe: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     }
     @MainActor private func say(_ s: String) { status = s }
 
-    func authorize() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
+    @Published var authorized = false
+    func authorize() async {
+        let ok = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        await MainActor.run { authorized = ok }
+    }
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
         let row: [String: Any] = ["id": n.request.identifier, "date": n.date.timeIntervalSince1970, "seen": Date().timeIntervalSince1970]

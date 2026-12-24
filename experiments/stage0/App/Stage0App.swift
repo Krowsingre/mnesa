@@ -12,6 +12,7 @@ import WebKit
         WindowGroup {
             VStack(spacing: 24) {
                 Text(probe.status).accessibilityIdentifier("status")
+                if probe.authorized { Text("notifications allowed").accessibilityIdentifier("authorized") }
                 Button("Capacity") { Task { await probe.capacity() } }
                 Button("Deliver") { Task { await probe.deliver() } }
                 Button("Collect") { Task { await probe.collect("background") } }
