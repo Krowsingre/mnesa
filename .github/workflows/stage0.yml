@@ -18,11 +18,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Generate project
+      - name: Show tools
         working-directory: experiments/stage0
         run: |
-          which xcodegen || brew install xcodegen
-          xcodegen
           xcodebuild -version
           xcrun simctl list devices available
       - name: Run probes
