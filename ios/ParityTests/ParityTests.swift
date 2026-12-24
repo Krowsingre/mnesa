@@ -125,6 +125,7 @@ final class ParityTests: XCTestCase {
                 }
                 try await native(size, in: window, scene)
                 try await save(window, folder.appending(path: "\(scene.name)-app.png"))
+                print("captured \(Int(size.width)) \(scene.name)", Date())
             }
             try JSONSerialization.data(withJSONObject: boxes, options: .sortedKeys).write(to: folder.appending(path: "boxes.json"))
             window.isHidden = true

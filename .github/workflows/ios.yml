@@ -16,7 +16,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test --package-path ios/MnesaCore
   app:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     defaults:
       run: {working-directory: ios}
@@ -30,13 +34,17 @@ jobs:
           (xcrun simctl boot "$ID" || true) &
           xcodebuild build-for-testing -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$ID" -derivedDataPath build/derived > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -n 15 build.log; exit 1; }
           grep -E "warning:" build.log | grep -v appintents | sort -u | head -30 || true
+      - name: Start the simulator
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
       - name: Compare with the prototype
+        timeout-minutes: 12
         run: |
           set -o pipefail
-          xcrun simctl bootstatus "$SIM" -b > /dev/null
-          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests -parallel-testing-enabled NO | tail -n 40
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
       - name: Use the app
         if: always()
+        timeout-minutes: 10
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult | tail -n 60
@@ -45,4 +53,4 @@ jobs:
         run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/parity/ui || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: parity, path: ios/build/parity}
+        with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
