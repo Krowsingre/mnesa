@@ -2,7 +2,7 @@ name: Stage 0 probe
 on:
   push:
     branches: [claude/project-thread-xfh9p8]
-    paths: [experiments/stage0/**, .github/workflows/stage0.yml]
+    paths: [experiments/stage0/**, .github/workflows/stage0.yml, '!experiments/stage0/TESTFLIGHT']
 permissions:
   contents: read
 jobs:
