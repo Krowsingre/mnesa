@@ -13,3 +13,9 @@ This is a design handoff. The browser simulates notifications while open. It doe
 > Build Mnesa as a native SwiftUI iPhone app in this repository. Read AGENTS.md, DESIGN.md and IMPLEMENTATION.md first. Render Mnesa-Prototype.html and inspect its CSS, SVG and interaction states. Use assets/ for the original vector artwork. Preserve the approved design. Plan the implementation and identify iOS limits before coding. Keep the reference files intact. Verify each screen against the prototype, test independent schedules on device, and report what you actually ran, any differences and outstanding limits. Do not claim background delivery from a preview or simulator test.
 
 The prototype is the visual reference. [Design](DESIGN.md) explains how to translate it to iPhone. [Implementation](IMPLEMENTATION.md) covers behavior, platform constraints and acceptance tests.
+
+## Reference screens
+
+<img src="reference/home.png" alt="home" width="205"> <img src="reference/editor.png" alt="editor" width="205"> <img src="reference/preview.png" alt="preview" width="205"> <img src="reference/settings.png" alt="settings" width="205">
+
+Captured at 393 × 852 in Edge with the sample clock fixed at 09:41. System typography will differ on iOS. Run `node tests/smoke.cjs` to check the prototype model.

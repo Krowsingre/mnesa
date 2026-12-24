@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mnesa</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--bg:#111416;--panel:#1c2023;--mint:#b2e7d1;--muted:#969fa2;--line:#ffffff10;--text:#f3f5f4}
+body{margin:0;background:#262a2d;display:flex;justify-content:center;align-items:center;min-height:100dvh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);font-size:15px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;transition:opacity .15s,transform .15s}
+button:active{transform:scale(.96);opacity:.76}
+button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+svg{display:block;flex-shrink:0}
+.phone{position:relative;width:393px;height:min(852px,96dvh);min-height:560px;overflow:hidden;background:var(--bg);border:7px solid #090a0b;border-radius:53px;box-shadow:0 0 0 2px #505557,0 30px 80px #0007;display:flex;flex-direction:column}
+.status{height:51px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 25px;font-size:14px;font-weight:600;position:relative}
+.island{height:29px;width:112px;background:#030404;border-radius:30px;position:absolute;left:50%;transform:translateX(-50%)}
+.statusicons{display:flex;gap:6px;align-items:center}
+.main{flex:1;overflow:auto;padding:0 21px 113px;scrollbar-width:none}
+::-webkit-scrollbar{display:none}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 0 24px}
+.brand{display:flex;align-items:center;gap:9px;font-size:26px;font-weight:550;letter-spacing:-1.3px}
+.logo{color:var(--mint)}
+.iconbtn{width:39px;height:39px;border-radius:50%;background:#ffffff08;display:grid;place-items:center;color:#bcc4c6}
+.hero{position:relative;overflow:hidden;border-radius:26px;padding:23px 21px;background:linear-gradient(120deg,#253b36,#1c302d);border:1px solid #b2e7d116;min-height:183px}
+.wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero>*:not(.wave){position:relative}
+.eyebrow{font-size:11px;letter-spacing:1.7px;text-transform:uppercase;font-weight:600;color:var(--mint);display:flex;gap:8px;align-items:center}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 10px #b2e7d177}
+.countdown{font-size:51px;letter-spacing:-2.8px;font-weight:350;font-variant-numeric:tabular-nums;line-height:1.15;margin:11px 0 16px;color:#edfff6}
+.heroTitle{font-size:17px;font-weight:550;letter-spacing:-.35px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:90%}
+.heroTime{font-size:13px;color:#a6beb6;margin-top:5px}
+.sectionHead{display:flex;justify-content:space-between;align-items:center;margin:28px 0 15px}
+.sectionHead h2{font-size:20px;font-weight:550;letter-spacing:-.55px;margin:0}
+.sectionHead small{font-size:13px;color:var(--muted);font-weight:400;margin-left:5px}
+.sort{font-size:13px;color:var(--muted);display:flex;gap:5px;align-items:center;padding:6px 0}
+.filters{display:flex;gap:6px;margin-bottom:16px}
+.filter{border-radius:20px;padding:8px 15px;font-size:13px;color:var(--muted);background:#ffffff06}
+.filter.selected{background:#b2e7d11b;color:var(--mint);font-weight:550}
+.list{display:flex;flex-direction:column;gap:11px}
+.card{border-radius:21px;background:var(--panel);border:1px solid #ffffff05;padding:16px;position:relative;cursor:pointer}
+.cardTop{display:flex;align-items:center;gap:12px}
+.cardIcon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;flex-shrink:0}
+.cardText{flex:1;min-width:0}
+.cardTitle{font-size:16px;letter-spacing:-.25px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frequency{font-size:13px;color:#a1a9ac;margin-top:5px}
+.cardFoot{display:flex;gap:12px;align-items:center;margin-top:15px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:#9da6a8;flex-wrap:wrap}
+.cardFoot span{display:flex;align-items:center;gap:5px}
+.cardFoot .next{margin-left:auto;color:#c7d1ce}
+.card.off .cardIcon,.card.off .cardText{opacity:.55}
+.switch{width:44px;height:26px;border-radius:20px;background:#41474a;flex-shrink:0;position:relative}
+.switch:after{content:"";width:20px;height:20px;border-radius:50%;background:#f4f6f5;position:absolute;left:3px;top:3px;transition:transform .2s}
+.switch.on{background:var(--mint)}
+.switch.on:after{transform:translateX(18px);background:#203b32}
+.bottom{position:absolute;bottom:0;left:0;right:0;padding:24px 22px 32px;background:linear-gradient(transparent,#111416 32%);z-index:3;pointer-events:none}
+.primary{pointer-events:auto;background:var(--mint);color:#18332b;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:53px;border-radius:18px;font-weight:600;letter-spacing:-.2px}
+.homebar{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:120px;height:4px;border-radius:10px;background:#e9ebeb;z-index:22;pointer-events:none}
+.overlay{position:absolute;inset:0;background:#0008;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;backdrop-filter:blur(5px)}
+[hidden]{display:none!important}
+.sheet{background:#191d20;border-radius:30px 30px 0 0;padding:10px 20px 36px;max-height:94%;overflow:auto;animation:slide .22s ease-out;scrollbar-width:none}
+@keyframes slide{from{transform:translateY(20%);opacity:.45}}
+.grab{width:35px;height:4px;background:#ffffff30;border-radius:5px;margin:0 auto 18px}
+.sheetHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}
+.sheetHead strong{font-size:17px;letter-spacing:-.4px}
+.cancel{color:#aeb6b9;font-size:15px;padding:5px 0}
+.save{color:var(--mint);font-weight:600;padding:5px 0}
+.label{display:block;font-size:12px;font-weight:550;color:var(--muted);margin:20px 0 8px 3px;letter-spacing:.2px}
+input,textarea,select{outline:none;background:#252a2e;border:1px solid #ffffff06;border-radius:14px;padding:14px;width:100%;font-size:16px;min-width:0}
+input:focus,textarea:focus,select:focus{border-color:#b2e7d188}
+textarea{resize:vertical;min-height:65px}
+::placeholder{color:#737d81}
+.row{display:flex;gap:9px;align-items:center}
+.row>*{flex:1}
+.row input[type=number]{flex:0 0 30%;text-align:center;font-variant-numeric:tabular-nums}
+.colors{display:flex;justify-content:space-between;padding:3px 1px}
+.color{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;position:relative}
+.color.chosen{outline:1.5px solid currentColor;outline-offset:3px}
+.segment{background:#252a2e;display:flex;gap:4px;border-radius:14px;padding:4px;margin-bottom:10px}
+.segment button{flex:1;font-size:13px;border-radius:11px;padding:10px 2px;color:#aab2b4}
+.segment button.selected{background:#3b4346;color:#f1f5f4;font-weight:550;box-shadow:0 2px 5px #0002}
+.hint{font-size:12px;color:#939da0;line-height:1.55;margin:9px 3px}
+.previewbtn,.delete{display:flex;gap:8px;align-items:center;justify-content:center;width:100%;height:47px;color:var(--mint);border-radius:14px;background:#b2e7d10e;margin-top:17px;font-size:15px}
+.delete{color:#f19991;background:#fb8d860c;margin-top:10px}
+.error{color:#ffaaa0;font-size:13px;margin:10px 0}
+.toast{position:absolute;z-index:40;top:52px;left:12px;right:12px;background:#343b3cf5;border:1px solid #ffffff17;box-shadow:0 12px 40px #0005;backdrop-filter:blur(30px);border-radius:24px;padding:16px;animation:appear .22s ease-out}
+@keyframes appear{from{transform:translateY(-30px);opacity:0}}
+.toastHead{display:flex;gap:7px;align-items:center;color:#becbc7;font-size:12px;margin-bottom:9px}
+.toastHead span{margin-left:auto}
+.toast strong{font-size:15px;display:block;overflow-wrap:anywhere}
+.toast p{font-size:14px;margin:4px 0 12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.toastActions{display:flex;gap:10px}
+.toastActions button{flex:1;border-radius:11px;background:#ffffff0c;padding:10px;font-size:13px;color:var(--mint)}
+.empty{text-align:center;color:var(--muted);padding:38px 10px;line-height:1.65}
+.empty strong{display:block;color:var(--text);font-size:17px}
+.setting{padding:15px;background:#252a2e;border-radius:15px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.setting small{display:block;color:var(--muted);margin-top:5px;line-height:1.4}
+@media(max-width:450px){body{background:var(--bg)}.phone{width:100%;height:100dvh;min-height:0;border:0;border-radius:0;box-shadow:none}}
+@media(max-height:650px){.status{height:42px}header{padding:7px 0 16px}.hero{min-height:155px;padding:18px}.countdown{font-size:43px;margin:8px 0}.sectionHead{margin-top:20px}}
+</style></head><body>
+<div class="phone">
+<div class="status"><span id="clock">9:41</span><div class="island"></div><div class="statusicons">
+<svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect y="8" width="3" height="4" rx=".7"/><rect x="4.5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="9" y="3" width="3" height="9" rx=".7"/><rect x="13.5" width="3" height="12" rx=".7"/></svg>
+<svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 3Q8 -2 15 3M3.5 6Q8 2.5 12.5 6M6 9Q8 7.5 10 9"/><circle cx="8" cy="11" r=".6" fill="currentColor" stroke="none"/></svg>
+<svg width="24" height="12" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20.5" height="11" rx="3" fill="none" stroke="#ffffff88"/><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor"/><path d="M22 4q3 2 0 4" fill="#ffffff88"/></svg>
+</div></div>
+<main class="main"><header><div class="brand"><svg class="logo" width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M3 23V12a6.5 6.5 0 0 1 13 0v9a6.5 6.5 0 0 0 13 0v-9a6.5 6.5 0 0 0-13 0v9a6.5 6.5 0 0 1-13 0"/><circle cx="22.5" cy="14" r="2.3" fill="currentColor" stroke="none"/></svg>mnesa</div>
+<button class="iconbtn" id="settings" aria-label="Settings"></button></header>
+<div class="hero"><svg class="wave" id="waves" viewBox="0 0 350 190" preserveAspectRatio="none"></svg>
+<div class="eyebrow"><i class="dot"></i><span id="heroLabel">Next reminder</span></div>
+<div class="countdown" id="countdown"></div><div class="heroTitle" id="heroTitle"></div><div class="heroTime" id="heroTime"></div></div>
+<div class="sectionHead"><h2>Reminders <small id="total"></small></h2><button class="sort" id="sort"></button></div>
+<div class="filters" id="filters"></div><div class="list" id="list"></div></main>
+<div class="bottom"><button class="primary" id="add"><span style="font-size:24px;font-weight:300;line-height:1">+</span> New reminder</button></div>
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Reminder settings"></div></div>
+<div class="toast" id="toast" hidden role="alert"></div><div class="homebar"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const paths={
+  "water": "M12 3C10 7 5 11 5 15a7 7 0 0 0 14 0c0-4-5-8-7-12Z M8.5 15a3.5 3.5 0 0 0 3.5 3.5",
+  "move": "M12 3a2 2 0 1 0 .01 0 M3 8l9 3 9-3 M12 11v4 M7 21l5-6 5 6",
+  "eye": "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  "bell": "M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8 M10 20q2 3 4 0",
+  "book": "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  "heart": "M12 21 3.5 12.5a5.6 5.6 0 0 1 8.5-7.2 5.6 5.6 0 0 1 8.5 7.2Z",
+  "clock": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2",
+  "infinity": "M12 12C8 5 2 6 2 12s6 7 10 0 10-6 10 0-6 7-10 0Z",
+  "sliders": "M4 6h7m5 0h4M4 12h2m5 0h9M4 18h9m5 0h2 M16 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M11 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
+  "sort": "M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4",
+  "trash": "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7",
+  "silent": "M18 9a6 6 0 0 0-9-5 M6 7c0 7-3 8-3 10h14 M10 20q2 3 4 0 M3 3l18 18",
+  "repeat": "M4 11V8a3 3 0 0 1 3-3h13l-3-3m3 3-3 3M20 13v3a3 3 0 0 1-3 3H4l3 3m-3-3 3-3"
+};
+function icon(name,size=20){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
+$('waves').innerHTML=`<path d="M107 210 C270 130 155 -15 390 22" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.100"/>
+<path d="M112 210 C275 130 161 -11 390 27" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.106"/>
+<path d="M117 210 C280 130 167 -7 390 32" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.112"/>
+<path d="M122 210 C285 130 173 -3 390 37" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.118"/>
+<path d="M127 210 C290 130 179 1 390 42" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.124"/>
+<path d="M132 210 C295 130 185 5 390 47" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.130"/>
+<path d="M137 210 C300 130 191 9 390 52" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.136"/>
+<path d="M142 210 C305 130 197 13 390 57" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.142"/>
+<path d="M147 210 C310 130 203 17 390 62" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.148"/>
+<path d="M152 210 C315 130 209 21 390 67" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.154"/>
+<path d="M157 210 C320 130 215 25 390 72" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.160"/>
+<path d="M162 210 C325 130 221 29 390 77" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.166"/>
+<path d="M167 210 C330 130 227 33 390 82" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.172"/>
+<path d="M172 210 C335 130 233 37 390 87" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.178"/>
+<path d="M177 210 C340 130 239 41 390 92" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.184"/>
+<path d="M182 210 C345 130 245 45 390 97" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.190"/>
+<path d="M187 210 C350 130 251 49 390 102" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.196"/>
+<path d="M192 210 C355 130 257 53 390 107" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.202"/>
+<path d="M197 210 C360 130 263 57 390 112" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.208"/>
+<path d="M202 210 C365 130 269 61 390 117" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.214"/>
+<path d="M207 210 C370 130 275 65 390 122" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.220"/>
+<path d="M212 210 C375 130 281 69 390 127" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.226"/>
+<path d="M217 210 C380 130 287 73 390 132" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.232"/>
+<path d="M222 210 C385 130 293 77 390 137" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.238"/>
+<path d="M227 210 C390 130 299 81 390 142" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.244"/>
+<path d="M232 210 C395 130 305 85 390 147" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.250"/>
+<path d="M237 210 C400 130 311 89 390 152" fill="none" stroke="#a6e6ce" stroke-width=".8" opacity="0.256"/>`;
+const styles=[['water','#89c6ed'],['move','#b4e3c6'],['eye','#c8b6ed'],['book','#efc28f'],['heart','#ecaaa9'],['bell','#c5cdd0']];
+const units={Seconds:1000,Minutes:60000,Hours:3600000,Days:86400000,Weeks:604800000};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+$('settings').innerHTML=icon('sliders');
+let items=[],filter='All',sortMode=0,twentyFour=false;
+function examples(){
+ const now=Date.now();
+ function example(id,title,message,num,unit,minutes,style,dur,alert,paused=false){
+ return {id,title,message,num,unit,style,alert,dur,durUnit:'Hours',end:dur?now+dur*3600000:null,next:now+minutes*60000,paused,remaining:minutes*60000,created:now+id}}
+ return [
+ example(1,'Drink water','Take a moment to hydrate.',30,'Minutes',14.5,0,null,'Banner'),
+ example(2,'Stand & stretch','Get up and move around for a minute.',1,'Hours',32,1,6,'Alert'),
+ example(3,'Rest your eyes','Look away from your screen for 20 seconds.',20,'Minutes',17,2,4,'Banner'),
+ example(4,'Read a chapter','Pick up where you left off.',1,'Days',180,3,null,'Silent',true)]
+}
+const key='mnesaPrototype4';
+try{let saved=JSON.parse(localStorage.getItem(key));if(saved){items=saved.items;twentyFour=!!saved.twentyFour;sortMode=saved.sortMode||0}else items=examples()}catch{items=examples()}
+function persist(){try{localStorage.setItem(key,JSON.stringify({items,twentyFour,sortMode}))}catch{}}
+function time(t){return new Date(t).toLocaleTimeString('en-US',{hour:twentyFour?'2-digit':'numeric',minute:'2-digit',hour12:!twentyFour})}
+function when(t){
+ let d=new Date(t),today=new Date(),tm=new Date();tm.setDate(tm.getDate()+1);
+ return (d.toDateString()===today.toDateString()?'':d.toDateString()===tm.toDateString()?'Tomorrow · ':d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · ')+time(t)
+}
+function interval(r){return r.num*units[r.unit]}
+function every(r){let u=r.unit.toLowerCase();return 'Every '+(r.num===1?u.slice(0,-1):r.num+' '+u)}
+function status(r){return r.end&&Date.now()>=r.end?'Ended':r.paused?'Paused':'Active'}
+function upcoming(r){return status(r)==='Active'&&(!r.end||r.next<=r.end)}
+function updateHero(){
+ let r=items.filter(upcoming).sort((a,b)=>a.next-b.next)[0];
+ $('clock').textContent=time(Date.now()).replace(/ AM| PM/,'');
+ $('heroLabel').textContent=r?'Next reminder':'Schedule';
+ if(!r){$('countdown').textContent='All quiet';$('heroTitle').textContent=items.length?'No upcoming alerts':'No reminders yet';$('heroTime').textContent='Create or resume a reminder below';return}
+ let seconds=Math.max(0,Math.ceil((r.next-Date.now())/1000)),pad=n=>String(n).padStart(2,'0');
+ $('countdown').textContent=seconds>=86400?Math.floor(seconds/86400)+'d '+pad(Math.floor((seconds%86400)/3600))+'h '+pad(Math.floor(seconds%3600/60))+'m':[Math.floor(seconds/3600),Math.floor(seconds%3600/60),seconds%60].map(pad).join(':');
+ $('heroTitle').textContent=r.title;
+ $('heroTime').textContent=when(r.next)+'  ·  '+every(r);
+}
+function render(){
+ updateHero();$('total').textContent=items.length;
+ $('sort').innerHTML=['Next up','Name','Newest'][sortMode]+icon('sort',14);
+ $('filters').innerHTML=['All','Active','Paused','Ended'].map(f=>`<button class="filter ${filter===f?'selected':''}" onclick="filter='${f}';render()">${f}</button>`).join('');
+ let visible=items.filter(r=>filter==='All'||status(r)===filter);
+ visible.sort((a,b)=>sortMode===1?a.title.localeCompare(b.title):sortMode===2?b.created-a.created:(upcoming(a)?a.next:Infinity)-(upcoming(b)?b.next:Infinity));
+ $('list').innerHTML=visible.map(r=>{
+ let [symbol,color]=styles[r.style],state=status(r),on=state==='Active';
+ return `<div class="card ${on?'':'off'}" role="button" tabindex="0" onclick="edit(${r.id})" onkeydown="if(event.target===this&&event.key==='Enter')edit(${r.id})">
+ <div class="cardTop"><div class="cardIcon" style="background:${color}16;color:${color}">${icon(symbol,23)}</div>
+ <div class="cardText"><div class="cardTitle">${esc(r.title)}</div><div class="frequency">${every(r)}</div></div>
+ <button class="switch ${on?'on':''}" role="switch" aria-label="${esc(r.title)}" aria-checked="${on}" onclick="event.stopPropagation();toggle(${r.id})"></button></div>
+ <div class="cardFoot"><span>${icon(r.end?'clock':'infinity',15)}${r.end?(state==='Ended'?'Ended':'Until '+when(r.end)):'No end'}</span><span>${icon(r.alert==='Silent'?'silent':'bell',14)}${r.alert}</span><span class="next">${on?(upcoming(r)?when(r.next):'Finishing'):state==='Ended'?'Restart':state}</span></div></div>`
+ }).join('')||`<div class="empty"><strong>${filter==='All'?'A little peace of mind.':'No '+filter.toLowerCase()+' reminders'}</strong>${filter==='All'?'Create your first reminder below.':'Your reminders will appear here.'}</div>`;
+ persist()
+}
+function toggle(id){
+ let r=items.find(r=>r.id===id),t=Date.now();
+ if(status(r)==='Ended'){r.end=t+r.dur*units[r.durUnit];r.next=t+interval(r);r.paused=false}
+ else if(r.paused){r.next=t+Math.max(1000,r.remaining||interval(r));r.paused=false}
+ else{r.remaining=Math.max(1000,r.next-t);r.paused=true;clearAlerts(id)}
+ render()
+}
+$('sort').onclick=()=>{sortMode=(sortMode+1)%3;render()};
+$('add').onclick=()=>edit();
+function openSheet(content){$('sheet').innerHTML='<div class="grab"></div>'+content;$('overlay').hidden=false;$('sheet').scrollTop=0}
+function closeSheet(){$('overlay').hidden=true}
+$('overlay').onclick=e=>{if(e.target===$('overlay'))closeSheet()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+let draft,editing;
+function options(value){return Object.keys(units).map(u=>`<option ${u===value?'selected':''}>${u}</option>`).join('')}
+function edit(id){
+ editing=items.find(r=>r.id===id);
+ draft=editing?{...editing}:{title:'',message:'',num:30,unit:'Minutes',dur:null,durUnit:'Hours',style:5,alert:'Banner'};
+ openSheet(`<div class="sheetHead"><button class="cancel" onclick="closeSheet()">Cancel</button><strong>${editing?'Edit reminder':'New reminder'}</strong><button class="save" onclick="saveReminder()">Save</button></div>
+ <div class="colors" id="colors"></div>
+ <label class="label" for="title">Reminder</label><input id="title" maxlength="70" placeholder="What should I remind you about?" value="${esc(draft.title)}">
+ <label class="label" for="message">Notification message</label><textarea id="message" maxlength="300" rows="2" placeholder="Add a message (optional)">${esc(draft.message)}</textarea>
+ <label class="label" for="num">Repeat every</label>
+ <div class="row"><input id="num" type="number" min="1" step="1" inputmode="numeric" value="${draft.num}"><select id="unit" aria-label="Repeat interval unit">${options(draft.unit)}</select></div>
+ <div class="label">Duration</div><div class="segment" id="duration"></div>
+ <div class="row" id="durationRow"><input id="dur" aria-label="Duration" type="number" min="1" step="1" value="${draft.dur||8}"><select id="durUnit" aria-label="Duration unit">${options(draft.durUnit)}</select></div>
+ <div class="hint" id="scheduleHint"></div>
+ <div class="label">Alert style</div><div class="segment" id="alerts"></div><div class="hint" id="alertHint"></div>
+ <div class="error" id="error"></div>
+ <button class="previewbtn" onclick="testAlert()">${icon('bell',18)} Preview notification</button>
+ ${editing?`<button class="delete" onclick="confirmDelete()">${icon('trash',18)} Delete reminder</button>`:''}`);
+ paintColors();paintDuration();paintAlerts();
+ ['num','unit','dur','durUnit'].forEach(id=>$(id).oninput=hint)
+}
+function paintColors(){
+ $('colors').innerHTML=styles.map(([name,c],i)=>`<button aria-label="${name} icon" onclick="draft.style=${i};paintColors()" class="color ${i===draft.style?'chosen':''}" style="color:${c};background:${c}16">${icon(name,23)}</button>`).join('')
+}
+function paintDuration(){
+ $('duration').innerHTML=`<button class="${draft.dur?'':'selected'}" onclick="draft.dur=null;paintDuration()">No end date</button><button class="${draft.dur?'selected':''}" onclick="draft.dur=Number($('dur').value)||8;paintDuration()">For a duration</button>`;
+ $('durationRow').hidden=!draft.dur;hint()
+}
+function changedSchedule(n,d){
+ return !editing||status(editing)==='Ended'||n!==interval(editing)||d!==editing.dur*units[editing.durUnit]
+}
+function hint(){
+ let n=Number($('num').value)*units[$('unit').value],d=draft.dur?Number($('dur').value)*units[$('durUnit').value]:0;
+ $('scheduleHint').textContent=!changedSchedule(n,d)?'Your existing schedule will be preserved.':!n?'Choose a repeat interval.':draft.dur&&d<n?'Duration must allow at least one reminder.':`First alert at ${when(Date.now()+n)}. `+(draft.dur?`Ends ${when(Date.now()+d)}. ${Math.floor(d/n)} total alerts.`:'Repeats until you pause or delete it.')
+}
+function paintAlerts(){
+ $('alerts').innerHTML=['Banner','Alert','Silent'].map(a=>`<button class="${draft.alert===a?'selected':''}" onclick="draft.alert='${a}';paintAlerts()">${a}</button>`).join('');
+ $('alertHint').textContent={Banner:'A brief notification that disappears automatically.',Alert:'Stays visible until dismissed.',Silent:'Quiet delivery to your notification history.'}[draft.alert]
+}
+function saveReminder(){
+ let title=$('title').value.trim(),message=$('message').value.trim(),num=Number($('num').value),unit=$('unit').value,dur=draft.dur?Number($('dur').value):null,durUnit=$('durUnit').value;
+ let fail=s=>{$('error').textContent=s;$('error').scrollIntoView({block:'nearest'})};
+ if(!title)return fail('Enter a reminder title.');
+ if(!Number.isSafeInteger(num)||num<1||num*units[unit]>315360000000)return fail('Choose a valid whole-number interval of up to 10 years.');
+ if(draft.dur&&(!Number.isSafeInteger(dur)||dur<1||dur*units[durUnit]>315360000000||dur*units[durUnit]<num*units[unit]))return fail('Choose a duration at least as long as the interval, up to 10 years.');
+ let t=Date.now(),r={...draft,title,message,num,unit,dur,durUnit};
+ if(changedSchedule(interval(r),dur*units[durUnit])){r.next=t+interval(r);r.end=dur?t+dur*units[durUnit]:null;r.remaining=interval(r);r.paused=!!editing&&status(editing)==='Paused'}
+ if(editing)Object.assign(editing,r);else{r.id=t;r.created=t;items.push(r)}
+ filter='All';closeSheet();render()
+}
+function confirmDelete(){
+ let id=editing.id;
+ openSheet(`<div class="sheetHead"><strong>Delete reminder?</strong></div><p style="line-height:1.5;color:#b9c2c3;overflow-wrap:anywhere">“${esc(editing.title)}” and its future alerts will be removed.</p><button class="delete" onclick="removeReminder(${id})">Delete reminder</button><button class="previewbtn" onclick="edit(${id})">Cancel</button>`)
+}
+function clearAlerts(id){queue=queue.filter(r=>r.id!==id);if(current?.id===id)dismiss()}
+function removeReminder(id){items=items.filter(r=>r.id!==id);clearAlerts(id);closeSheet();render()}
+let queue=[],current=null,historyLog=[],toastTimer;
+function testAlert(){notify({title:$('title').value.trim()||'Your reminder',message:$('message').value.trim()||'This is how your reminder will appear.',style:draft.style,alert:draft.alert,test:true})}
+function notify(r){
+ historyLog.unshift({...r,at:Date.now()});historyLog=historyLog.slice(0,60);
+ if(r.alert==='Silent'&&!r.test)return;
+ queue.push({...r});showNext()
+}
+function showNext(){
+ if(current||!queue.length)return;
+ current=queue.shift();let r=current,c=styles[r.style][1];
+ $('toast').innerHTML=`<div class="toastHead"><div style="color:${c}">${icon(styles[r.style][0],17)}</div>mnesa ${r.test?'· Preview':''} · ${r.alert}<span>now</span></div><strong>${esc(r.title)}</strong><p>${esc(r.message||'Time for your reminder.')}</p><div class="toastActions"><button onclick="dismiss()">Dismiss</button>${!r.test&&items.some(i=>i.id===r.id&&status(i)==='Active')?`<button onclick="pauseAlert(${r.id})">Pause reminder</button>`:''}</div>`;
+ $('toast').hidden=false;
+ if(r.alert!=='Alert')toastTimer=setTimeout(dismiss,4500)
+}
+function dismiss(){clearTimeout(toastTimer);$('toast').hidden=true;current=null;showNext()}
+function pauseAlert(id){let r=items.find(r=>r.id===id);if(r&&status(r)==='Active')toggle(id);else dismiss()}
+$('settings').onclick=settings;
+function settings(){
+ openSheet(`<div class="sheetHead"><strong>Settings</strong><button class="save" onclick="closeSheet()">Done</button></div>
+ <div class="setting"><div>24-hour time<small>Use a 24-hour clock throughout Mnesa.</small></div><button class="switch ${twentyFour?'on':''}" role="switch" aria-label="24-hour time" aria-checked="${twentyFour}" onclick="twentyFour=!twentyFour;render();settings()"></button></div>
+ <button class="setting" style="width:100%;text-align:left" onclick="showHistory()"><div>Notification history<small>${historyLog.length} notifications this session</small></div><span>›</span></button>
+ <div class="label">About this preview</div><p class="hint">Reminders run while this preview is open. Silent reminders appear in notification history. Notification sounds, vibration and lock-screen alerts require the native iPhone app.</p>
+ <p class="hint">Pausing freezes the interval countdown. A fixed duration continues to count down while paused. Editing a schedule restarts it. Editing only the message or alert style preserves its timing.</p>
+ <button class="previewbtn" onclick="closeSheet();filter='All';render()">Show all reminders</button>`)
+}
+function showHistory(){
+ openSheet(`<div class="sheetHead"><button class="cancel" onclick="settings()">‹ Back</button><strong>Notifications</strong><button class="save" onclick="closeSheet()">Done</button></div>${historyLog.map(r=>`<div class="setting"><div style="overflow-wrap:anywhere"><strong>${esc(r.title)}</strong><small>${esc(r.message)}<br>${when(r.at)} · ${r.alert}${r.test?' · Preview':''}</small></div></div>`).join('')||'<div class="empty">No notifications yet.</div>'}`)
+}
+let lastStates='';
+function tick(){
+ let t=Date.now(),dirty=false;
+ for(let r of items){
+ if(!r.paused&&r.next<=t&&(!r.end||r.next<=r.end)){
+ let limit=r.end?Math.min(t,r.end):t;
+ let steps=Math.floor((limit-r.next)/interval(r))+1;
+ let latest=r.next+(steps-1)*interval(r);
+ r.next+=steps*interval(r);dirty=true;
+ if(t-latest<3000)notify(r)
+ }}
+ let states=items.map(r=>status(r)+r.id+when(r.next)).join('|');
+ if(dirty||states!==lastStates){lastStates=states;render()}else updateHero()
+}
+render();setInterval(tick,500);
+</script></body></html>
