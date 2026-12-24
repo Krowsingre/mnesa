@@ -37,10 +37,13 @@ jobs:
         timeout-minutes: 10
         run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
       - name: Compare with the prototype
-        timeout-minutes: 12
+        timeout-minutes: 8
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
       - name: Use the app
         if: always()
         timeout-minutes: 10
@@ -49,7 +52,7 @@ jobs:
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult | tail -n 60
       - name: Collect screenshots
         if: always()
-        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/parity/ui || true
+        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
+        with: {name: "ui-${{ matrix.image }}", path: ios/build/ui}

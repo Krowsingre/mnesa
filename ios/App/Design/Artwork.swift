@@ -83,7 +83,7 @@ struct SVGShape: Shape {
     }
 }
 
-/// Reads SVG path data: M, L, H, V, C, Q, A and Z in both cases.
+/// Reads SVG path data: M, L, H, V, C, S, Q, A and Z in both cases.
 enum SVGPath {
     private static let cache = NSCache<NSString, CGPath>()
 
@@ -96,10 +96,13 @@ enum SVGPath {
 
     static func parse(_ data: String) -> Path {
         var path = Path(), scanner = Tokens(data), point = CGPoint.zero, start = CGPoint.zero, command: Character = "M"
+        var lastControl: CGPoint? // The second control point of a cubic curve, which S mirrors.
         while let next = scanner.command(after: command) {
             command = next
             let relative = command.isLowercase, origin = relative ? point : .zero
             func pair() -> CGPoint { CGPoint(x: origin.x + scanner.number(), y: origin.y + scanner.number()) }
+            let mirrored = lastControl.map { CGPoint(x: 2 * point.x - $0.x, y: 2 * point.y - $0.y) } ?? point
+            lastControl = nil
             switch command.lowercased() {
             case "m":
                 point = pair(); start = point; path.move(to: point)
@@ -110,6 +113,11 @@ enum SVGPath {
             case "c":
                 let a = pair(), b = pair()
                 point = pair(); path.addCurve(to: point, control1: a, control2: b)
+                lastControl = b
+            case "s":
+                let b = pair()
+                point = pair(); path.addCurve(to: point, control1: mirrored, control2: b)
+                lastControl = b
             case "q":
                 let a = pair()
                 point = pair(); path.addQuadCurve(to: point, control: a)
@@ -119,7 +127,8 @@ enum SVGPath {
                 let large = scanner.flag(), sweep = scanner.flag(), end = pair()
                 addArc(&path, from: point, to: end, radius: radius, large: large, sweep: sweep)
                 point = end
-            default: path.closeSubpath(); point = start
+            case "z": path.closeSubpath(); point = start
+            default: preconditionFailure("Unsupported path command \(command)")
             }
         }
         return path
