@@ -1,0 +1,38 @@
+name: Stage 0 probe
+on:
+  push:
+    branches: [claude/project-thread-xfh9p8]
+    paths: [experiments/stage0/**, .github/workflows/stage0.yml]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        working-directory: experiments/stage0
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen
+          xcodebuild -version
+          xcrun simctl list devices available
+      - name: Run probes
+        working-directory: experiments/stage0
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b
+          xcodebuild test -project Stage0.xcodeproj -scheme Stage0 -destination "id=$ID" -parallel-testing-enabled NO -derivedDataPath build | tail -n 150
+      - name: Print results
+        if: always()
+        run: |
+          DIR=$(xcrun simctl get_app_container "$SIM" dev.mnesa.stage0 data)/Documents
+          mkdir -p results && cp "$DIR"/*.json results/
+          for f in results/*.json; do echo "=== $f"; python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1])),separators=(',',':')))" "$f"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: stage0-results, path: results}
