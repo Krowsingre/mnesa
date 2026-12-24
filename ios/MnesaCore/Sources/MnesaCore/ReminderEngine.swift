@@ -84,6 +84,8 @@ public actor ReminderEngine {
     /// Confirmed reminders, oldest first.
     public var records: [ReminderRecord] { book.records.filter { $0.current != nil && !$0.isDeleting } }
 
+    public var isAllowed: Bool { get async { await gateway.isAllowed() } }
+
     // MARK: Loading
 
     /// Reads the files and settles anything a crash left unfinished.

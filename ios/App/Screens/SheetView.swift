@@ -1,0 +1,172 @@
+import MnesaCore
+import SwiftUI
+
+/// The approved bottom sheet: its own scrim, 94% limit and entrance.
+struct SheetView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var sheet: Sheet
+    @State private var contentHeight: CGFloat = 0
+    @State private var hasArrived = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = min(contentHeight, geometry.size.height * 0.94)
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(8 / 15)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.sheet = nil }
+                    .accessibilityHidden(true)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Capsule().fill(Color.white(48)).frame(width: 35, height: 4).padding(.bottom, 18).accessibilityHidden(true)
+                            content
+                        }
+                        .padding(EdgeInsets(top: 10, leading: 20, bottom: 36, trailing: 20))
+                        .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: model.editorError) { _, error in if error != nil { scroll.scrollTo("error") } }
+                }
+                .id(identity)
+                .frame(height: height)
+                .background(Color.sheet)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular))
+                .offset(y: hasArrived || reduceMotion ? 0 : height * 0.2)
+                .opacity(hasArrived ? 1 : 0.45)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityAction(.escape) { model.sheet = nil }
+            }
+        }
+        .ignoresSafeArea(.container)
+        .onAppear { withAnimation(.cssEaseOut(0.22)) { hasArrived = true } }
+    }
+
+    /// Each sheet starts at the top, without a second entrance.
+    private var identity: String {
+        switch sheet {
+        case .editor: "editor"
+        case .delete: "delete"
+        case .settings: "settings"
+        case .history: "history"
+        case .choice: "choice"
+        case .notice: "notice"
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch sheet {
+        case .editor(let id): EditorView(editing: model.reminder(id))
+        case .delete(let id): DeleteView(id: id, title: model.reminder(id)?.title ?? "")
+        case .settings: SettingsView()
+        case .history: HistoryView()
+        case .choice(let change, let choice): ChoiceView(change: change, choice: choice)
+        case .notice(let title, let message): NoticeView(title: title, message: message)
+        }
+    }
+}
+
+struct SheetHeader<Leading: View, Trailing: View>: View {
+    var title: String
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            leading
+            if Leading.self != EmptyView.self { Spacer(minLength: 8) }
+            Text(title).type(17, 700, tracking: -0.4).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Trailing.self == EmptyView.self ? 0 : 8)
+            trailing
+        }
+        .padding(.bottom, 22)
+    }
+}
+
+struct HeaderButton: View {
+    var title: String
+    var isPrimary = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).type(15, isPrimary ? 600 : 400)
+                .foregroundStyle(isPrimary ? Color.mint : Color(hex: 0xAEB6B9))
+                .padding(.vertical, 5)
+                .touchArea(width: 34, height: 28)
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// The paragraph used by the delete confirmation and everything built on its layout.
+private struct Message: View {
+    var text: String
+    var body: some View {
+        Text(text).type(15, lineHeight: 1.5)
+            .foregroundStyle(Color(hex: 0xB9C2C3))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct DeleteView: View {
+    @Environment(AppModel.self) private var model
+    var id: UUID
+    var title: String
+
+    var body: some View {
+        SheetHeader(title: "Delete reminder?") {} trailing: {}
+        Message(text: "“\(title)” and its future alerts will be removed.")
+        WideButton(title: "Delete reminder", kind: .danger) { model.delete(id) }.padding(.top, 15)
+        WideButton(title: "Cancel") { model.sheet = .editor(id) }.padding(.top, 17)
+    }
+}
+
+struct ChoiceView: View {
+    @Environment(AppModel.self) private var model
+    var change: ReminderChange
+    var choice: ScheduleChoice
+
+    var body: some View {
+        SheetHeader(title: "How should this continue?") {} trailing: {}
+        Message(text: explanation)
+        if choice.restart != nil {
+            WideButton(title: "Restart the interval now") { model.perform(change, resolution: .restartInterval) }.padding(.top, 17)
+        }
+        if choice.limited != nil {
+            WideButton(title: "Keep the exact next time") { model.perform(change, resolution: .limitedCoverage) }.padding(.top, choice.restart == nil ? 17 : 10)
+        }
+        WideButton(title: "Cancel") { model.cancelChoice(change) }.padding(.top, 10)
+    }
+
+    private var explanation: String {
+        let now = model.clock()
+        var parts: [String] = []
+        if let restart = choice.restart, let first = restart.reminder.upcoming(at: now) {
+            parts.append("Your iPhone cannot keep both the exact next time and no end date. Restart the interval to continue with no end. The next alert is then at \(model.text.when(first, now: now)).")
+        } else {
+            parts.append("Your iPhone cannot hold every alert for this schedule at once.")
+        }
+        if let limited = choice.limited, case .limited(let through) = limited.coverage {
+            parts.append("Keeping the exact time covers alerts through \(model.text.when(through, now: now)), unless you open Mnesa before then.")
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
+struct NoticeView: View {
+    @Environment(AppModel.self) private var model
+    var title: String
+    var message: String
+
+    var body: some View {
+        SheetHeader(title: title) {} trailing: {}
+        Message(text: message)
+        WideButton(title: "Close") { model.sheet = nil }.padding(.top, 17)
+    }
+}

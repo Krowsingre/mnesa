@@ -1,0 +1,121 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		0000000000000000A0000020 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ParityTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000A0000021 = {isa = PBXFileSystemSynchronizedRootGroup; path = ParityTests; sourceTree = "<group>"; };
+		0000000000000000A0000030 = {isa = PBXFileReference; lastKnownFileType = wrapper; path = MnesaCore; sourceTree = "<group>"; };
+		0000000000000000A0000031 = {isa = XCLocalSwiftPackageReference; relativePath = MnesaCore; };
+		0000000000000000A0000032 = {isa = XCSwiftPackageProductDependency; productName = MnesaCore; };
+		0000000000000000A0000033 = {isa = PBXBuildFile; productRef = 0000000000000000A0000032; };
+		0000000000000000A0000022 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000023 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000024 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000026 = {isa = PBXContainerItemProxy; containerPortal = 0000000000000000A0000008; proxyType = 1; remoteGlobalIDString = 0000000000000000A0000009; remoteInfo = Mnesa; };
+		0000000000000000A0000027 = {isa = PBXTargetDependency; target = 0000000000000000A0000009; targetProxy = 0000000000000000A0000026; };
+		0000000000000000A0000025 /* ParityTests */ = {isa = PBXNativeTarget; buildConfigurationList = 0000000000000000A0000028; buildPhases = (0000000000000000A0000022, 0000000000000000A0000023, 0000000000000000A0000024, ); buildRules = (); dependencies = (0000000000000000A0000027, ); fileSystemSynchronizedGroups = (0000000000000000A0000021, ); name = ParityTests; productName = ParityTests; productReference = 0000000000000000A0000020; productType = "com.apple.product-type.bundle.unit-test"; };
+		0000000000000000A0000029 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+			BUNDLE_LOADER = "$(TEST_HOST)";
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa.paritytests;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mnesa.app/Mnesa";
+		}; name = Debug; };
+		0000000000000000A000002A /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+			BUNDLE_LOADER = "$(TEST_HOST)";
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa.paritytests;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mnesa.app/Mnesa";
+		}; name = Release; };
+		0000000000000000A0000028 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000A0000029, 0000000000000000A000002A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0000000000000000A0000001 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mnesa.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000A0000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MnesaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000A0000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		0000000000000000A0000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+		0000000000000000A0000005 = {isa = PBXGroup; children = (0000000000000000A0000001, 0000000000000000A0000002, 0000000000000000A0000020, ); name = Products; sourceTree = "<group>"; };
+		0000000000000000A0000006 = {isa = PBXGroup; children = (0000000000000000A0000003, 0000000000000000A0000021, 0000000000000000A0000004, 0000000000000000A0000030, 0000000000000000A0000005, ); sourceTree = "<group>"; };
+		0000000000000000A0000007 = {isa = PBXContainerItemProxy; containerPortal = 0000000000000000A0000008; proxyType = 1; remoteGlobalIDString = 0000000000000000A0000009; remoteInfo = Mnesa; };
+		0000000000000000A000000A = {isa = PBXTargetDependency; target = 0000000000000000A0000009; targetProxy = 0000000000000000A0000007; };
+		0000000000000000A000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A000000C = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (0000000000000000A0000033, ); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000009 /* Mnesa */ = {isa = PBXNativeTarget; buildConfigurationList = 0000000000000000A000000E; buildPhases = (0000000000000000A000000B, 0000000000000000A000000C, 0000000000000000A000000D, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (0000000000000000A0000003, ); name = Mnesa; packageProductDependencies = (0000000000000000A0000032, ); productName = Mnesa; productReference = 0000000000000000A0000001; productType = "com.apple.product-type.application"; };
+		0000000000000000A000000F = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000010 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000011 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0000000000000000A0000012 /* MnesaUITests */ = {isa = PBXNativeTarget; buildConfigurationList = 0000000000000000A0000013; buildPhases = (0000000000000000A000000F, 0000000000000000A0000010, 0000000000000000A0000011, ); buildRules = (); dependencies = (0000000000000000A000000A, ); fileSystemSynchronizedGroups = (0000000000000000A0000004, ); name = MnesaUITests; productName = MnesaUITests; productReference = 0000000000000000A0000002; productType = "com.apple.product-type.bundle.ui-testing"; };
+		0000000000000000A0000008 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; TargetAttributes = {0000000000000000A0000025 = {TestTargetID = 0000000000000000A0000009; }; 0000000000000000A0000012 = {TestTargetID = 0000000000000000A0000009; }; }; }; buildConfigurationList = 0000000000000000A0000014; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 0000000000000000A0000006; productRefGroup = 0000000000000000A0000005; projectDirPath = ""; projectRoot = ""; packageReferences = (0000000000000000A0000031, ); targets = (0000000000000000A0000009, 0000000000000000A0000025, 0000000000000000A0000012, ); };
+		0000000000000000A0000015 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+			ALWAYS_SEARCH_USER_PATHS = NO;
+			CLANG_ENABLE_MODULES = YES;
+			CODE_SIGN_STYLE = Automatic;
+			CURRENT_PROJECT_VERSION = 1;
+			GENERATE_INFOPLIST_FILE = YES;
+			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+			INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+			MARKETING_VERSION = 0.1;
+			ONLY_ACTIVE_ARCH = YES;
+			SDKROOT = iphoneos;
+			SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			SWIFT_VERSION = 5.0;
+			TARGETED_DEVICE_FAMILY = 1;
+		}; name = Debug; };
+		0000000000000000A0000016 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+			ALWAYS_SEARCH_USER_PATHS = NO;
+			CLANG_ENABLE_MODULES = YES;
+			CODE_SIGN_STYLE = Automatic;
+			CURRENT_PROJECT_VERSION = 1;
+			GENERATE_INFOPLIST_FILE = YES;
+			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+			INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+			MARKETING_VERSION = 0.1;
+			SDKROOT = iphoneos;
+			SWIFT_COMPILATION_MODE = wholemodule;
+			SWIFT_VERSION = 5.0;
+			TARGETED_DEVICE_FAMILY = 1;
+			VALIDATE_PRODUCT = YES;
+		}; name = Release; };
+		0000000000000000A0000014 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000A0000015, 0000000000000000A0000016, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0000000000000000A0000017 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			INFOPLIST_KEY_CFBundleDisplayName = Mnesa;
+			INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+			INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+			INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+			LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+			DEAD_CODE_STRIPPING = NO;
+			ENABLE_DEBUG_DYLIB = NO;
+			ENABLE_TESTABILITY = YES;
+			ONLY_ACTIVE_ARCH = YES;
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+		}; name = Debug; };
+		0000000000000000A0000018 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			INFOPLIST_KEY_CFBundleDisplayName = Mnesa;
+			INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+			INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+			INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+			LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+		}; name = Release; };
+		0000000000000000A000000E = {isa = XCConfigurationList; buildConfigurations = (0000000000000000A0000017, 0000000000000000A0000018, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0000000000000000A0000019 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+			ONLY_ACTIVE_ARCH = YES;
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa.uitests;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			TEST_TARGET_NAME = Mnesa;
+		}; name = Debug; };
+		0000000000000000A000001A /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+			PRODUCT_BUNDLE_IDENTIFIER = com.krowsingre.mnesa.uitests;
+			PRODUCT_NAME = "$(TARGET_NAME)";
+			TEST_TARGET_NAME = Mnesa;
+		}; name = Release; };
+		0000000000000000A0000013 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000A0000019, 0000000000000000A000001A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = 0000000000000000A0000008;
+}
