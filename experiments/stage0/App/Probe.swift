@@ -158,6 +158,53 @@ final class Probe: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         await say("delivering")
     }
 
+    /// Gives every alert its own request, so each one stays in Notification Center and can be confirmed.
+    /// 60 alerts under a minute apart, 48 five-minute alerts (4 hours) or 16 half-hour alerts (8 hours).
+    func confirmable(interval: Int, condition: String) async {
+        await say("starting")
+        await authorize(); await clear()
+        let count = interval <= 60 ? 60 : (interval == 300 ? 48 : 16)
+        let anchor = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        var gmt = Calendar(identifier: .gregorian); gmt.timeZone = TimeZone(secondsFromGMT: 0)!
+        for n in 1...count {
+            var c = gmt.dateComponents([.hour, .minute, .second], from: anchor.addingTimeInterval(Double(n * interval)))
+            c.calendar = gmt; c.timeZone = gmt.timeZone
+            _ = await add(String(format: "n%02d", n), UNCalendarNotificationTrigger(dateMatching: c, repeats: true), "\(interval)s test, alert \(n) of \(count)")
+        }
+        let registered = await center.pendingNotificationRequests().count
+        let d = UserDefaults.standard
+        d.set(anchor.timeIntervalSince1970, forKey: "anchor"); d.set(interval, forKey: "interval")
+        d.set(count, forKey: "count"); d.set(condition, forKey: "condition")
+        let end = anchor.addingTimeInterval(Double(count * interval)).formatted(date: .omitted, time: .standard)
+        await say("\(registered) of \(count) registered. Come back after \(end) and tap Finish.")
+    }
+
+    func finish() async {
+        let d = UserDefaults.standard
+        let interval = d.integer(forKey: "interval"), count = d.integer(forKey: "count")
+        guard interval > 0 else { await say("No test is running."); return }
+        let anchor = d.double(forKey: "anchor"), now = Date().timeIntervalSince1970
+        let delivered = await center.deliveredNotifications()
+        let pending = await center.pendingNotificationRequests().count
+        let device = await MainActor.run { (UIDevice.current.systemVersion, UIDevice.current.batteryLevel) }
+        let seen = Set(delivered.map(\.request.identifier) + presented.compactMap { $0["id"] as? String })
+        let due = (1...count).filter { anchor + Double($0 * interval) <= now }
+        let missing = due.map { String(format: "n%02d", $0) }.filter { !seen.contains($0) }
+        let name = "\(d.string(forKey: "condition") ?? "test")-\(interval)s-\(Int(anchor))".replacingOccurrences(of: " ", with: "_")
+        write(name, ["anchor": anchor, "interval": interval, "finishedAt": now, "ios": device.0, "battery": device.1,
+                     "pending": pending, "due": due.count, "missing": missing, "presentedInApp": presented,
+                     "delivered": delivered.map { ["id": $0.request.identifier, "date": $0.date.timeIntervalSince1970] }])
+        await clear()
+        d.removeObject(forKey: "interval")
+        await MainActor.run { presented = [] }
+        await say("\(due.count - missing.count) of \(due.count) confirmed. Saved.")
+    }
+
+    var savedFiles: [URL] {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
+    }
+
     func collect(_ name: String) async {
         let delivered = await center.deliveredNotifications().map { ["id": $0.request.identifier, "date": $0.date.timeIntervalSince1970] as [String: Any] }
         let pending = await center.pendingNotificationRequests().map(\.identifier).sorted()

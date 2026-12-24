@@ -6,17 +6,36 @@ import WebKit
 @main struct Stage0App: App {
     @StateObject private var probe = Probe.shared
     @State private var fonts: FontProbe?
-    init() { UNUserNotificationCenter.current().delegate = Probe.shared }
+    @State private var condition = "Background"
+    private let intervals = [(10, "10 sec · 10 min"), (15, "15 sec · 15 min"), (20, "20 sec · 20 min"), (30, "30 sec · 30 min"),
+                             (60, "1 min · 1 hour"), (300, "5 min · 4 hours"), (1800, "30 min · 8 hours")]
+    init() { UIDevice.current.isBatteryMonitoringEnabled = true; UNUserNotificationCenter.current().delegate = Probe.shared }
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 24) {
-                Text(probe.status).accessibilityIdentifier("status")
-                if probe.authorized { Text("notifications allowed").accessibilityIdentifier("authorized") }
-                Button("Capacity") { Task { await probe.capacity() } }
-                Button("Deliver") { Task { await probe.deliver() } }
-                Button("Collect") { Task { await probe.collect("background") } }
-                Button("Fonts") { fonts = FontProbe(); fonts?.run() }
+            List {
+                Section("Mnesa notification test (not the app)") {
+                    Text(probe.status).accessibilityIdentifier("status")
+                    if probe.authorized { Text("notifications allowed").accessibilityIdentifier("authorized") }
+                    Picker("Condition", selection: $condition) {
+                        ForEach(["App open", "Background", "Locked", "Force-quit", "Low Power Mode", "Restarted"], id: \.self) { Text($0) }
+                    }
+                }
+                Section("Start a test") {
+                    ForEach(intervals, id: \.0) { item in
+                        Button(item.1) { Task { await probe.confirmable(interval: item.0, condition: condition) } }
+                    }
+                }
+                Section {
+                    Button("Finish") { Task { await probe.finish() } }
+                    ShareLink("Share results", items: probe.savedFiles)
+                }
+                Section("Automated checks") {
+                    Button("Capacity") { Task { await probe.capacity() } }
+                    Button("Deliver") { Task { await probe.deliver() } }
+                    Button("Collect") { Task { await probe.collect("background") } }
+                    Button("Fonts") { fonts = FontProbe(); fonts?.run() }
+                }
             }
             .task { if CommandLine.arguments.contains("-collectOnLaunch") { await probe.collect("terminated") } }
         }

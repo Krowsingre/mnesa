@@ -38,7 +38,7 @@ jobs:
       - name: Print results
         if: always()
         run: |
-          DIR=$(xcrun simctl get_app_container "$SIM" dev.mnesa.stage0 data)/Documents
+          DIR=$(xcrun simctl get_app_container "$SIM" com.krowsingre.mnesa data)/Documents
           mkdir -p results && cp "$DIR"/*.json results/
           for f in results/*.json; do echo "=== $f"; python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1])),separators=(',',':')))" "$f"; done
       - uses: actions/upload-artifact@v4
