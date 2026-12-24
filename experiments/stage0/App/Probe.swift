@@ -39,7 +39,7 @@ final class Probe: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         let row: [String: Any] = ["id": n.request.identifier, "date": n.date.timeIntervalSince1970, "seen": Date().timeIntervalSince1970]
         await MainActor.run {
             presented.append(row)
-            write("foreground", ["anchor": UserDefaults.standard.double(forKey: "anchor"), "events": presented])
+            write("foreground-\(Int(UserDefaults.standard.double(forKey: "anchor")))", ["anchor": UserDefaults.standard.double(forKey: "anchor"), "events": presented])
         }
         return []
     }
@@ -99,6 +99,20 @@ final class Probe: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         center.removePendingNotificationRequests(withIdentifiers: ["same"])
         try? await Task.sleep(for: .seconds(1))
         out["removeOne"] = await center.pendingNotificationRequests().map(\.identifier)
+
+        // Replacing one request while the list is full must not displace another.
+        let full = shots.prefix(64)
+        _ = await fill(Array(full))
+        _ = await add("shot010", after(9000), "replaced")
+        try? await Task.sleep(for: .seconds(1))
+        let afterReplace = await center.pendingNotificationRequests()
+        out["replaceWhenFull"] = ["pending": afterReplace.count, "missing": full.map(\.0).filter { id in !afterReplace.contains { $0.identifier == id } },
+                                  "body": afterReplace.first { $0.identifier == "shot010" }?.content.body ?? "missing"]
+        // One request over the limit: which one goes?
+        _ = await add("extra", after(9999))
+        try? await Task.sleep(for: .seconds(1))
+        let afterExtra = await center.pendingNotificationRequests().map(\.identifier)
+        out["oneOverLimit_missing"] = (full.map(\.0) + ["extra"]).filter { !afterExtra.contains($0) }
 
         var grid: [[String: Any]] = []
         for interval in [10, 15, 20, 30, 60, 300, 1800, 2700, 3600, 7200, 86_400, 604_800] {

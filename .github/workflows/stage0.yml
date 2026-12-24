@@ -7,7 +7,15 @@ permissions:
   contents: read
 jobs:
   simulator:
-    runs-on: macos-26
+    name: ${{ matrix.image }} ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: macos-26, group: foreground, tests: test1Capacity test3Foreground}
+          - {image: xcode-27, group: foreground, tests: test1Capacity test2Fonts test3Foreground}
+          - {image: xcode-27, group: background, tests: test4Background test5Terminated}
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +34,8 @@ jobs:
           echo "SIM=$ID" >> "$GITHUB_ENV"
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID" -b
-          xcodebuild test -project Stage0.xcodeproj -scheme Stage0 -destination "id=$ID" -parallel-testing-enabled NO -derivedDataPath build | tail -n 150
+          ONLY=(); for t in ${{ matrix.tests }}; do ONLY+=("-only-testing:Stage0UITests/Stage0UITests/$t"); done
+          xcodebuild test "${ONLY[@]}" -project Stage0.xcodeproj -scheme Stage0 -destination "id=$ID" -parallel-testing-enabled NO -derivedDataPath build | tail -n 150
       - name: Print results
         if: always()
         run: |
@@ -35,4 +44,4 @@ jobs:
           for f in results/*.json; do echo "=== $f"; python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1])),separators=(',',':')))" "$f"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: stage0-results, path: results}
+        with: {name: "stage0-${{ matrix.image }}-${{ matrix.group }}", path: results}
