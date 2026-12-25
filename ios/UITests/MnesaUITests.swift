@@ -99,6 +99,8 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 15))
 
         XCUIDevice.shared.press(.home)
+        // The place where iOS shows a banner. Looking the banner up again for a tap can take longer than it stays.
+        let banner = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.115))
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kettle'")).firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 100), springboard.debugDescription)
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -108,7 +110,7 @@ final class MnesaUITests: XCTestCase {
         // A banner can leave just before the tap. The next one comes a minute later.
         for attempt in 1...3 {
             XCTAssertTrue(alert.waitForExistence(timeout: 100))
-            alert.tap()
+            banner.tap()
             if app.wait(for: .runningForeground, timeout: 15) { break }
             print("error: tap \(attempt) on the alert did not open Mnesa, waiting for the next alert")
         }
@@ -120,8 +122,10 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: 20))
         for _ in 1...3 {
             XCTAssertTrue(alert.waitForExistence(timeout: 100))
-            alert.press(forDuration: 1.5)
+            banner.press(forDuration: 1.5)
             if springboard.buttons["Okay"].waitForExistence(timeout: 10) { break }
+            print("error: the press on the alert came too late, waiting for the next alert")
+            XCUIDevice.shared.press(.home)
         }
         XCTAssertTrue(springboard.buttons["Stop"].exists)
         let buttons = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
