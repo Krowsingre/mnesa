@@ -24,7 +24,7 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(choice.restart?.coverage, .endless)
         XCTAssertEqual(choice.restart?.reminder.nextDue, at(17))
         XCTAssertEqual(choice.limited?.requests.first?.trigger, .once(at(13)))
-        XCTAssertEqual(choice.limited?.requests.count, 48)
+        XCTAssertEqual(choice.limited?.requests.count, 32)
     }
 
     func testRemindersWithAnEnd() throws {
@@ -32,28 +32,44 @@ final class PlannerTests: XCTestCase {
         guard case .ready(let short) = planner.plan(try reminder(1, .hours, for: Span(36, .hours)), now: nine, slotsUsedByOthers: 0) else { return XCTFail() }
         XCTAssertEqual(short.coverage, .complete)
         XCTAssertEqual(short.requests.count, 36)
-        // Too many for one by one: a single repeating request, on time.
-        for (count, unit) in [(30, .minutes), (7, .minutes), (1, .minutes)] as [(Int, TimeUnit)] {
-            guard case .ready(let long) = planner.plan(try reminder(count, unit, for: Span(36, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail(); continue }
-            XCTAssertEqual(long.coverage, .untilStopped)
-            XCTAssertEqual(long.requests.map(\.trigger), [.every(seconds: count * 60)])
+        // Everything the audit found blocked, and the longest that fits.
+        for (minutes, hours, count) in [(7, 4, 34), (15, 12, 48), (30, 24, 48), (45, 36, 48), (60, 63, 63)] {
+            guard case .ready(let plan) = planner.plan(try reminder(minutes, .minutes, for: Span(hours, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail("\(minutes)"); continue }
+            XCTAssertEqual(plan.coverage, .complete)
+            XCTAssertEqual(plan.requests.count, count)
         }
-        // Neither: a 7-minute reminder resumed between two alerts.
-        let r = try reminder(7, .minutes, for: Span(2, .days)).paused(now: at(4)).resumed(now: at(10))
-        guard case .needsChoice(let choice) = planner.plan(r, now: at(10), slotsUsedByOthers: 0) else { return XCTFail() }
-        XCTAssertNil(choice.restart)
-        XCTAssertEqual(choice.limited?.coverage, .limited(through: at(13 + 7 * 47)))
-        guard case .needsChoice(let none) = planner.plan(r, now: at(10), slotsUsedByOthers: 63) else { return XCTFail() }
+        // Too long to set at once: never extended or shortened without asking.
+        for (count, unit) in [(30, .minutes), (7, .minutes), (1, .minutes)] as [(Int, TimeUnit)] {
+            guard case .needsChoice(let choice) = planner.plan(try reminder(count, unit, for: Span(36, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail(); continue }
+            XCTAssertNil(choice.restart)
+            XCTAssertEqual(choice.limited?.coverage, .limited(through: at(Double(32 * count))))
+        }
+        guard case .needsChoice(let none) = planner.plan(try reminder(7, .minutes, for: Span(2, .days)), now: nine, slotsUsedByOthers: 63) else { return XCTFail() }
         XCTAssertNil(none.limited)
     }
 
+    func testUnusualIntervalsWithoutAnEndTakeOneRequest() throws {
+        for minutes in [1, 7, 45, 75, 90, 105, 150] {
+            guard case .ready(let plan) = planner.plan(try reminder(minutes, .minutes), now: nine, slotsUsedByOthers: 62) else { XCTFail("\(minutes)"); continue }
+            XCTAssertEqual(plan.requests.map(\.trigger).count, 1)
+            XCTAssertEqual(plan.coverage, .endless)
+        }
+    }
+
     func testQuietHoursWithoutAnEnd() throws {
-        for (minutes, slots) in [(60, 16), (120, 8), (180, 5), (240, 4), (360, 3), (480, 2), (720, 2), (1440, 1)] {
+        for (minutes, slots) in [(30, 32), (60, 16), (120, 8), (180, 5), (240, 4), (360, 3), (480, 2), (720, 2), (1440, 1), (10080, 1)] {
             var d = draft(minutes, .minutes)
             d.hasQuiet = true
             guard case .ready(let plan) = planner.plan(try d.reminder(editing: nil, now: nine), now: nine, slotsUsedByOthers: 0) else { XCTFail("\(minutes)"); continue }
             XCTAssertEqual(plan.coverage, .endless)
             XCTAssertEqual(plan.requests.count, slots, "\(minutes)")
+        }
+        for minutes in [7, 10, 300] {
+            var d = draft(minutes, .minutes)
+            d.hasQuiet = true
+            guard case .needsChoice(let choice) = planner.plan(try d.reminder(editing: nil, now: nine), now: nine, slotsUsedByOthers: 0) else { XCTFail("\(minutes)"); continue }
+            XCTAssertNil(choice.restart)
+            XCTAssertEqual(choice.limited?.requests.count, 32)
         }
     }
 
@@ -94,9 +110,8 @@ final class PlannerTests: XCTestCase {
                         case .needsChoice(let choice): plan = choice.limited!
                         }
                         let name = "\(count) \(unit) \(String(describing: length)) \(String(describing: quiet)) \(offset)"
-                        XCTAssertLessThanOrEqual(plan.requests.count, 55, name)
+                        XCTAssertLessThanOrEqual(plan.requests.count, 58, name)
                         var end = clock.now.addingTimeInterval(Double(min(r.intervalSeconds * 400, 50 * 86_400)))
-                        if plan.coverage == .untilStopped { end = min(end, r.endsAt!) }
                         for request in plan.requests { try await phone.add(request) }
                         // Nothing may fire after limited coverage either.
                         var last = end

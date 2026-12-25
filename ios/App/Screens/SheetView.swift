@@ -179,7 +179,7 @@ struct ChoiceView: View {
     var choice: ScheduleChoice
 
     var body: some View {
-        SheetHeader(title: "How should this continue?") {} trailing: {}
+        SheetHeader(title: choice.restart == nil ? "Extended reminder" : "How should this continue?") {} trailing: {}
         Message(text: explanation)
         if choice.restart != nil {
             WideButton(title: "Restart the interval now") { model.perform(change, resolution: .restartInterval) }.padding(.top, 17)
@@ -187,7 +187,11 @@ struct ChoiceView: View {
         if choice.limited != nil {
             WideButton(title: choice.restart == nil ? "Continue" : "Keep the exact next time") { model.perform(change, resolution: .limitedCoverage) }.padding(.top, choice.restart == nil ? 17 : 10)
         }
-        WideButton(title: "Cancel") { model.cancelChoice(change) }.padding(.top, 10)
+        if choice.restart == nil {
+            WideButton(title: "Adjust reminder") { model.adjust(change) }.padding(.top, 10)
+        } else {
+            WideButton(title: "Cancel") { model.cancelChoice(change) }.padding(.top, 10)
+        }
     }
 
     private var explanation: String {
@@ -197,10 +201,10 @@ struct ChoiceView: View {
             parts.append("Your iPhone cannot keep both the exact next time and no end date. Restart the interval to continue with no end. The next alert is then at \(model.text.when(first, now: now)).")
         } else {
             guard let limited = choice.limited, case .limited(let through) = limited.coverage else { return "" }
-            return "Mnesa can set this schedule until \(model.text.when(through, now: now)). Each time you open Mnesa or clear an alert, it adds more. If you do neither before then, the alerts stop."
+            return "Mnesa can schedule your alerts through \(model.text.when(through, now: now)). Opening Mnesa or tapping Okay on an alert lets it schedule more. If you do neither before then, the alerts can stop."
         }
         if let limited = choice.limited, case .limited(let through) = limited.coverage {
-            parts.append("If you keep the exact time, alerts stop after \(model.text.when(through, now: now)) unless you open Mnesa before then.")
+            parts.append("If you keep the exact time, alerts can stop after \(model.text.when(through, now: now)), unless you open Mnesa or tap Okay on an alert before then.")
         }
         return parts.joined(separator: " ")
     }

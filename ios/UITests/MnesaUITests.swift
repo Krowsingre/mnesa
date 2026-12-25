@@ -104,7 +104,23 @@ final class MnesaUITests: XCTestCase {
         alert.tap()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        app.switches["Kettle"].tap()
+        expect(card, contains: "Next:")
+
+        // The buttons on the alert work without opening Mnesa.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(alert.waitForExistence(timeout: 100))
+        alert.press(forDuration: 1.5)
+        XCTAssertTrue(springboard.buttons["Okay"].waitForExistence(timeout: 10))
+        XCTAssertTrue(springboard.buttons["Stop"].exists)
+        let buttons = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        buttons.name = "alert buttons"
+        buttons.lifetime = .keepAlways
+        add(buttons)
+        springboard.buttons["Pause"].tap()
+        sleep(5)
+        XCTAssertNotEqual(app.state, .runningForeground)
+        app.activate()
         expect(card, contains: "Paused")
         app.buttons["Settings"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notification history'")).firstMatch.tap()
@@ -132,18 +148,13 @@ final class MnesaUITests: XCTestCase {
         field.typeText(text)
     }
 
-    /// Minutes fill in the one hour they may run.
     private func repeatEveryMinute() {
         hideKeyboard()
         app.buttons["Repeat every unit"].tap()
         app.buttons["Minutes"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '60 total alerts.'")).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(app.textFields["Duration"].value as? String, "1")
-        let count = app.textFields["Repeat every"]
-        count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + "1")
-        XCTAssertEqual(count.value as? String, "1")
-        hideKeyboard()
+        let hint = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Repeats until you pause or delete it.'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["Repeat every"].value as? String, "1")
     }
 
     private func hideKeyboard() {

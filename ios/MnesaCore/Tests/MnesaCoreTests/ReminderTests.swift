@@ -53,7 +53,7 @@ final class ReminderTests: XCTestCase {
 
     func testEditingAPausedReminderKeepsItPaused() throws {
         let old = try reminder(30, .minutes).paused(now: at(10))
-        var d = legacy(old)
+        var d = ReminderDraft(old)
         d.intervalCount = 45
         let new = try d.reminder(editing: old, now: at(20))
         XCTAssertTrue(new.isPaused)
@@ -112,7 +112,7 @@ final class ReminderTests: XCTestCase {
 
     func testHistoryKeepsOneEntryPerAlertAndStopsAtCoverage() throws {
         let r = try reminder(7, .minutes)
-        let plan = SchedulePlanner().limited(r, now: nine, free: 3)!
+        let plan = SchedulePlanner().limited(r, now: nine, count: 3)!
         var log = HistoryLog()
         log.add(HistoryEvent(r, date: at(7), state: .presented))
         log.addRegistered(plan, after: nine, through: at(500), delivered: [DeliveredAlert(requestID: plan.requests[1].id, date: at(14))])
@@ -160,13 +160,6 @@ final class QuietHoursTests: XCTestCase {
         let text = ReminderText(uses24Hour: false, calendar: gmt)
         XCTAssertEqual(text.quietHint(d, editing: nil, now: nine), "No alerts from 11:00 PM to 7:00 AM, every day. The duration keeps running.")
         XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "First alert at 10:00 AM. Ends Tomorrow · 9:00 PM. 28 total alerts.")
-        d.intervalUnit = .minutes
-        XCTAssertEqual(text.quietHint(d, editing: nil, now: nine), "With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours.")
-        for hours in 1...24 {
-            d.intervalCount = hours
-            d.intervalUnit = .hours
-            XCTAssertEqual((try? d.reminder(editing: nil, now: nine)) != nil, [1, 2, 3, 4, 6, 8, 12, 24].contains(hours), "\(hours)")
-        }
         d.intervalCount = 1
         d.intervalUnit = .seconds
         XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "The shortest interval is 1 minute.")

@@ -9,7 +9,6 @@ func at(_ minutes: Double) -> Date { nine.addingTimeInterval(minutes * 60) }
 func draft(_ count: Int, _ unit: TimeUnit, for duration: Span? = nil, title: String = "Drink water") -> ReminderDraft {
     var result = ReminderDraft()
     result.title = title
-    result.allowsOldTiming = true
     result.intervalCount = count
     result.intervalUnit = unit
     result.hasDuration = duration != nil
@@ -74,6 +73,8 @@ actor FakeNotifications: NotificationGateway {
     func removePending(ids: [String]) async { requests.removeAll { ids.contains($0.request.id) } }
     func removeDelivered(ids: [String]) async { deliveredAlerts.removeAll { ids.contains($0.requestID) } }
 
+    func put(_ request: ScheduledRequest, _ added: Date) { requests.append((request, added)) }
+
     private func expire() { requests.removeAll { !$0.request.isExpected(at: clock.now) } }
 
     /// Every date the held requests would fire on, worked out independently of the planner.
@@ -88,7 +89,9 @@ actor FakeNotifications: NotificationGateway {
                 while date <= end { if date > clock.now { dates.append(date) }; date += Double(seconds) }
             case .clock(let match):
                 var from = clock.now
-                while let date = ClockMatch.gmt.nextDate(after: from, matching: match.fields, matchingPolicy: .nextTime), date <= end {
+                var calendar = ClockMatch.gmt
+                if match.isLocal == true { calendar.timeZone = QuietHours.phoneZone() }
+                while let date = calendar.nextDate(after: from, matching: match.fields, matchingPolicy: .nextTime), date <= end {
                     dates.append(date)
                     from = date
                 }
@@ -161,10 +164,4 @@ struct Rig {
         return plan
     }
     func ids() async -> Set<String> { Set(await phone.pending().map(\.id)) }
-}
-
-func legacy(_ reminder: Reminder) -> ReminderDraft {
-    var result = ReminderDraft(reminder)
-    result.allowsOldTiming = true
-    return result
 }

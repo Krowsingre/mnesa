@@ -72,7 +72,6 @@ final class EngineTests: XCTestCase {
             XCTAssertEqual(now, held)
             XCTAssertEqual(record.current, old)
             XCTAssertNil(record.unfinished)
-            XCTAssertNotNil(record.lastError)
         }
         await rig.phone.set(failAfter: 0)
         do { try await rig.save(draft(5, .minutes)); XCTFail() } catch {}
@@ -143,20 +142,199 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(before, after)
     }
 
-    func testALimitedReminderLeavesRoomAndIsExtended() async throws {
+    /// 7 minutes with nights off: half of the room is promised, all of it is used.
+    private func extended(_ rig: Rig, _ minutes: Int = 7, title: String = "Drink water") async throws -> SchedulePlan {
+        var d = draft(minutes, .minutes, title: title)
+        d.hasQuiet = true
+        guard case .needsChoice(let choice) = try await rig.engine.perform(.save(d, editing: nil)) else { throw UnexpectedChoice() }
+        XCTAssertNil(choice.restart)
+        return try await rig.save(d, .limitedCoverage)
+    }
+
+    func testAnExtendedReminderUsesSpareRoomAndGivesItBack() async throws {
         let rig = await Rig()
-        let id = try await rig.save(draft(7, .minutes)).reminder.id
-        rig.clock.now = at(4)
-        _ = try await rig.engine.perform(.toggle(id))
-        guard case .done(let plan) = try await rig.engine.perform(.toggle(id), resolution: .limitedCoverage) else { return XCTFail() }
-        XCTAssertEqual(plan.requests.count, 48)
-        try await rig.save(draft(5, .minutes))
-        rig.clock.now = at(71)
+        let plan = try await extended(rig)
+        XCTAssertEqual(plan.requests.count, 63)
+        XCTAssertEqual(plan.coverage, .limited(through: at(7 * 32)))
+        // Nothing promised is lost, and the new one is set in full.
+        let block = try await rig.save(draft(5, .minutes, for: Span(2, .hours)))
+        XCTAssertEqual(block.requests.count, 24)
+        XCTAssertEqual(block.coverage, .complete)
+        var record = await rig.engine.records[0].current!
+        XCTAssertEqual(record.requests.count, 39)
+        XCTAssertEqual(record.coverage, .limited(through: at(7 * 32)))
+        // Too much for the unpromised half: asked, never taken.
+        guard case .needsChoice = try await rig.engine.perform(.save(draft(5, .minutes, for: Span(1, .hours)), editing: nil)) else { return XCTFail() }
+        let after = await rig.engine.records[0].current!
+        XCTAssertEqual(after, record)
+        // The room comes back when the other reminder goes.
+        try await rig.engine.delete(block.reminder.id)
+        record = await rig.engine.records[0].current!
+        XCTAssertEqual(record.requests.count, 63)
+        let highest = await rig.phone.highest, held = await rig.ids()
+        XCTAssertLessThanOrEqual(highest, 64)
+        XCTAssertEqual(held, Set(record.requests.map(\.id)))
+    }
+
+    /// Whenever Mnesa runs, the schedule goes on exactly where it was.
+    func testAnExtendedReminderIsToppedUpWithoutMoving() async throws {
+        var rig = await Rig()
+        let start = try await extended(rig).reminder
+        for minute in stride(from: 60.0, through: 3 * 1440, by: 170) {
+            rig.clock.now = at(minute)
+            if minute.truncatingRemainder(dividingBy: 340) == 60 { await rig.relaunch() } else { await rig.engine.reconcile() }
+            let ahead = await rig.engine.records[0].current!.requests.filter { $0.isExpected(at: at(minute)) }, held = await rig.ids()
+            XCTAssertEqual(ahead.count, 63)
+            XCTAssertEqual(held, Set(ahead.map(\.id)))
+            let fired = await rig.phone.firings(through: .distantFuture)
+            XCTAssertEqual(fired, start.occurrences(after: at(minute), limit: 63))
+        }
+    }
+
+    func testTwoExtendedRemindersShareTheRoom() async throws {
+        let rig = await Rig()
+        _ = try await extended(rig)
+        _ = try await extended(rig, 10)
+        for step in 0..<12 {
+            rig.clock.now = at(Double(step) * 95)
+            await rig.engine.reconcile()
+            let held = await rig.ids()
+            XCTAssertEqual(held.count, 63)
+        }
+        // They run dry at about the same time.
+        let last = await rig.engine.records.map { $0.current!.requests.last!.fireDate }
+        XCTAssertLessThanOrEqual(abs(last[0].timeIntervalSince(last[1])), 600)
+    }
+
+    func testAnExtendedReminderEndsExactly() async throws {
+        let rig = await Rig()
+        let d = draft(30, .minutes, for: Span(48, .hours))
+        let plan = try await rig.save(d, .limitedCoverage)
+        XCTAssertEqual(plan.requests.count, 63)
+        rig.clock.now = at(20 * 60 + 1)
         await rig.engine.reconcile()
-        let record = await rig.engine.records[0]
-        // The other reminder took one of the 48, and nothing it already had was removed.
-        XCTAssertEqual(record.current?.coverage, .limited(through: at(7 * 57)))
-        XCTAssertEqual(record.current?.requests.count, 47)
+        let fired = await rig.phone.firings(through: .distantFuture)
+        XCTAssertEqual(fired, (41...96).map { at(Double($0) * 30) })
+        rig.clock.now = at(33 * 60)
+        await rig.engine.reconcile()
+        let coverage = await rig.engine.records[0].current!.coverage
+        XCTAssertEqual(coverage, .complete)
+    }
+
+    /// What was agreed once is not asked again for a new text or after a pause.
+    func testAnExtendedReminderIsAskedAboutOnce() async throws {
+        let rig = await Rig()
+        let first = try await extended(rig)
+        rig.clock.now = at(3)
+        var d = ReminderDraft(first.reminder)
+        d.title = "Tea"
+        let edited = try await rig.save(d, editing: first.reminder.id)
+        XCTAssertEqual(edited.coverage, first.coverage)
+        XCTAssertEqual(edited.requests.map(\.trigger), first.requests.map(\.trigger))
+        XCTAssertEqual(Set(edited.requests.map(\.content.title)), ["Tea"])
+        let held = await rig.ids()
+        XCTAssertEqual(held, Set(edited.requests.map(\.id)))
+        _ = try await rig.engine.perform(.toggle(first.reminder.id))
+        rig.clock.now = at(9)
+        guard case .done(let resumed) = try await rig.engine.perform(.toggle(first.reminder.id)) else { return XCTFail() }
+        XCTAssertEqual(resumed.requests.first?.trigger, .once(at(13)))
+        d.intervalCount = 8
+        guard case .needsChoice = try await rig.engine.perform(.save(d, editing: first.reminder.id)) else { return XCTFail() }
+        let highest = await rig.phone.highest
+        XCTAssertLessThanOrEqual(highest, 64)
+    }
+
+    func testAFailedChangeGivesTheRoomBack() async throws {
+        let rig = await Rig()
+        let plan = try await extended(rig)
+        await rig.phone.set(failAfter: 10)
+        do { try await rig.save(draft(5, .minutes, for: Span(2, .hours))); XCTFail() } catch { XCTAssertEqual(error as? EngineError, .couldNotSchedule) }
+        await rig.phone.set(failAfter: nil)
+        await rig.engine.reconcile()
+        let record = await rig.engine.records[0], held = await rig.ids()
+        XCTAssertEqual(record.current?.coverage, plan.coverage)
+        XCTAssertEqual(record.current?.requests.map(\.trigger), plan.requests.map(\.trigger))
+        XCTAssertEqual(held, Set(record.current!.requests.map(\.id)))
+    }
+
+    /// When even the old alerts cannot be put back, Mnesa says so and keeps trying.
+    func testALostScheduleIsReportedAndRepaired() async throws {
+        let rig = await Rig()
+        let old = try await rig.save(draft(10, .minutes, for: Span(8, .hours)))
+        XCTAssertEqual(old.requests.count, 48)
+        var d = ReminderDraft(old.reminder)
+        d.title = "New"
+        await rig.phone.set(failAfter: 3)
+        do { try await rig.save(d, editing: old.reminder.id); XCTFail() } catch { XCTAssertEqual(error as? EngineError, .scheduleLost) }
+        var record = await rig.engine.records[0]
+        XCTAssertEqual(record.current?.coverage, .failed)
+        await rig.engine.clearErrors()
+        record = await rig.engine.records[0]
+        XCTAssertNotNil(record.lastError)
+        await rig.phone.set(failAfter: nil)
+        await rig.engine.reconcile()
+        let fired = await rig.phone.firings(through: at(500))
+        XCTAssertEqual(fired, (1...48).map { at(Double($0) * 10) })
+    }
+
+    func testPauseAndStopFromAnAlert() async throws {
+        let rig = await Rig()
+        let id = try await rig.save(draft(15, .minutes)).reminder.id
+        rig.clock.now = at(16)
+        for _ in 0..<2 { _ = try await rig.engine.perform(.pause(id)) }
+        var reminder = await rig.engine.records[0].current!.reminder
+        XCTAssertEqual(reminder.status(at: at(16)), .paused)
+        for _ in 0..<2 { _ = try await rig.engine.perform(.stop(id)) }
+        reminder = await rig.engine.records[0].current!.reminder
+        XCTAssertEqual(reminder.status(at: at(16)), .ended)
+        let held = await rig.ids()
+        XCTAssertEqual(held, [])
+        _ = try await rig.engine.perform(.toggle(id))
+        let fired = await rig.phone.firings(through: at(50))
+        XCTAssertEqual(fired, [at(31), at(46)])
+    }
+
+    /// Many random changes: nothing accepted moves, disappears or is added, and iOS never holds too much.
+    func testRandomUseKeepsEveryPromise() async throws {
+        struct Random: RandomNumberGenerator {
+            var state: UInt64
+            mutating func next() -> UInt64 { state = state &* 6364136223846793005 &+ 1442695040888963407; return state ^ (state >> 31) }
+        }
+        for seed in 1...12 as ClosedRange<UInt64> {
+            var random = Random(state: seed), rig = await Rig()
+            for _ in 0..<60 {
+                let before = await rig.engine.records.map { $0.current! }
+                rig.clock.now += Double(Int.random(in: 20...20_000, using: &random))
+                switch Int.random(in: 0..<10, using: &random) {
+                case 0..<5 where before.count < 9:
+                    var d = draft([1, 5, 7, 10, 15, 30, 45, 60, 90, 120, 480].randomElement(using: &random)!, .minutes)
+                    if Bool.random(using: &random) { d.hasDuration = true; d.durationCount = [2, 5, 24, 200].randomElement(using: &random)!; d.durationUnit = .hours }
+                    d.hasQuiet = Int.random(in: 0..<3, using: &random) == 0
+                    _ = try? await rig.engine.perform(.save(d, editing: nil), resolution: .limitedCoverage)
+                case 5..<8:
+                    if let id = before.randomElement(using: &random)?.reminder.id { _ = try? await rig.engine.perform(.toggle(id), resolution: .limitedCoverage) }
+                case 8:
+                    if let id = before.randomElement(using: &random)?.reminder.id { try await rig.engine.delete(id) }
+                default: await rig.relaunch()
+                }
+                let now = rig.clock.now, records = await rig.engine.records, held = await rig.ids()
+                XCTAssertEqual(held, Set(records.flatMap { $0.current!.requests.filter { $0.isExpected(at: now) }.map(\.id) }), "\(seed)")
+                for record in records {
+                    let plan = record.current!
+                    // Nobody's promise got shorter because of someone else.
+                    if let old = before.first(where: { $0.reminder == plan.reminder }), case .limited(let was) = old.coverage, was > now {
+                        if case .limited(let through) = plan.coverage { XCTAssertGreaterThanOrEqual(through, was, "\(seed)") }
+                    }
+                    guard plan.reminder.status(at: now) == .active, plan.coverage != .none else { continue }
+                    let own = FakeNotifications(rig.clock)
+                    for item in await rig.phone.requests where item.request.reminderID == plan.reminder.id { await own.put(item.request, item.added) }
+                    let end = plan.requests.map(\.fireDate).max()!, fired = await own.firings(through: end > now ? end : now + 2 * 86_400)
+                    XCTAssertEqual(fired, plan.reminder.occurrences(after: now, limit: 3000).filter { $0 <= (end > now ? end : now + 2 * 86_400) }, "\(seed) \(plan.coverage)")
+                }
+            }
+            let highest = await rig.phone.highest
+            XCTAssertLessThanOrEqual(highest, 64)
+        }
     }
 
     func testMissingRequestsAreRepaired() async throws {
@@ -321,34 +499,6 @@ final class EngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(highest, 64)
     }
 
-    func testALongReminderEndsExactlyOnceMnesaRuns() async throws {
-        let rig = await Rig()
-        let plan = try await rig.save(draft(30, .minutes, for: Span(36, .hours)))
-        XCTAssertEqual(plan.coverage, .untilStopped)
-        // Still too many left.
-        rig.clock.now = at(5 * 30 + 1)
-        await rig.engine.reconcile()
-        var current = await rig.engine.records[0].current!
-        XCTAssertEqual(current.coverage, .untilStopped)
-        rig.clock.now = at(24 * 30 + 1)
-        await rig.engine.reconcile()
-        current = await rig.engine.records[0].current!
-        let fired = await rig.phone.firings(through: at(5000)), highest = await rig.phone.highest
-        XCTAssertEqual(current.coverage, .complete)
-        XCTAssertEqual(fired, (25...72).map { at(Double($0) * 30) })
-        XCTAssertLessThanOrEqual(highest, 64)
-    }
-
-    func testALongReminderIsStoppedAfterItsEnd() async throws {
-        let rig = await Rig()
-        try await rig.save(draft(30, .minutes, for: Span(36, .hours)))
-        rig.clock.now = at(36 * 60 + 45)
-        await rig.engine.reconcile()
-        let ids = await rig.ids(), events = await rig.engine.history.events
-        XCTAssertEqual(ids, [])
-        XCTAssertEqual(events.first?.date, at(36 * 60))
-    }
-
     func testQuietHoursFollowTheTimeZone() async throws {
         defer { QuietHours.phoneZone = { .current } }
         QuietHours.phoneZone = { TimeZone(identifier: "America/New_York")! }
@@ -400,45 +550,26 @@ final class EngineTests: XCTestCase {
         XCTAssertThrowsError(try d.reminder(editing: old, now: nine))
     }
 
-    /// Minute alerts run for one hour at most, and end by themselves.
-    func testMinuteBlock() async throws {
-        var d = draft(1, .minutes)
-        d.allowsOldTiming = false
-        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteBlock) }
-        d.setIntervalUnit(.minutes)
-        XCTAssertEqual(d.duration, Span(1, .hours))
-        d.intervalCount = 90
-        d.durationCount = 2
-        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteInterval) }
-        d.intervalCount = 1
-        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteBlock) }
-        d.durationCount = 1
-        // A reminder from 0.2 keeps its timing when only its text changes.
-        var old = ReminderDraft(try reminder(30, .minutes))
-        old.title = "New text"
-        XCTAssertNoThrow(try old.reminder(editing: try reminder(30, .minutes), now: nine))
-
-        let rig = await Rig()
-        try await rig.save(draft(1, .hours))
-        let plan = try await rig.save(d)
-        XCTAssertEqual(plan.coverage, .complete)
-        XCTAssertEqual(plan.requests.count, 60)
-        // Reminders that need one slot still fit beside it. One that needs 16 is refused, and nothing is lost.
-        try await rig.save(draft(2, .hours))
-        try await rig.save(draft(3, .hours))
-        var night = draft(1, .hours)
-        night.hasQuiet = true
-        do { try await rig.save(night); XCTFail() } catch { XCTAssertEqual(error as? EngineError, .noRoom) }
-        let highest = await rig.phone.highest, held = await rig.phone.pending().count
-        XCTAssertLessThanOrEqual(highest, 64)
-        XCTAssertEqual(held, 63)
-        try await rig.engine.delete(plan.reminder.id)
-        let left = await rig.phone.pending().count
-        XCTAssertEqual(left, 3)
-        // With too little room Mnesa asks first, and sets what fits exactly on time.
-        try await rig.save(night)
-        guard case .needsChoice(let choice) = try await rig.engine.perform(.save(d, editing: nil)) else { return XCTFail() }
-        XCTAssertNil(choice.restart)
-        guard case .limited = choice.limited?.coverage else { return XCTFail() }
+    /// With Mnesa closed through both clock changes, nothing arrives in the down time, and the reminder's own dates follow.
+    func testClockChangesNeverReachTheDownTime() async throws {
+        defer { QuietHours.phoneZone = { .current } }
+        let zone = TimeZone(identifier: "America/New_York")!
+        QuietHours.phoneZone = { zone }
+        for start in [1_804_950_000.0, 1_825_600_000] { // Days before 14 March and 7 November 2027.
+            for hours in [1, 2, 8] {
+                let rig = await Rig()
+                rig.clock.now = Date(timeIntervalSince1970: start)
+                var d = draft(hours, .hours)
+                d.hasQuiet = true
+                let plan = try await rig.save(d)
+                let fired = await rig.phone.firings(through: rig.clock.now + 12 * 86_400)
+                XCTAssertTrue(fired.allSatisfy { d.quiet.period(around: $0) == nil }, "\(hours)")
+                rig.clock.now += 10 * 86_400
+                await rig.engine.reconcile()
+                let now = rig.clock.now, record = await rig.engine.records[0].current!
+                XCTAssertEqual(record.requests, plan.requests)
+                XCTAssertEqual(record.reminder.occurrences(after: now, limit: 40).filter { $0 <= now + 86_400 }, fired.filter { $0 > now && $0 <= now + 86_400 }, "\(hours)")
+            }
+        }
     }
 }

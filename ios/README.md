@@ -20,19 +20,19 @@ xcodebuild test -project ios/Mnesa.xcodeproj -scheme Mnesa -destination 'platfor
 
 ## How scheduling works
 
-iOS keeps 64 waiting notifications per app and silently drops the ones registered first beyond that, so Mnesa plans for at most 60, or 63 beside an hour of minute alerts.
+iOS keeps 64 waiting notifications per app and silently drops the ones registered first beyond that, so Mnesa uses at most 63. The person never sees this number or picks a method. Any interval from 1 minute, any duration and any down time can be combined.
 
-The shortest interval is 1 minute. Minute intervals run for up to 1 hour at a time and are always set one alert at a time, so they end by themselves. A request is a rule, so one repeating request can fire any number of times.
+A request is a rule, so one repeating request can fire any number of times. `SchedulePlanner` takes the first method that is exact:
 
-1. The next alert is one full interval away: one repeating request.
-2. The interval divides an hour, day or week: repeating clock requests, as many as fit.
-3. Down time, only for 1, 2, 3, 4, 6, 8, 12 or 24 hours: one daily request for each time of day outside the down time. Nothing is set for the other hours, and a duration keeps running through them.
-4. Otherwise: one request per alert. Without enough room for all of them Mnesa asks first and shows the date.
+1. No end, no down time: one repeating request, or a few repeating clock requests when the next alert is not a full interval away.
+2. No end, with down time, and the interval divides a day: one daily request on the phone's own clock for each time outside the down time. A clock change cannot move these into the down time. The reminder's own dates follow when Mnesa next runs.
+3. With an end: one request per alert, when all of them fit.
+4. Anything else is an extended reminder, and Mnesa asks first. The next alerts are set one by one, and `ReminderEngine.shareRoom` adds more each time Mnesa runs: when it is opened, when an alert is tapped, cleared or answered with Okay, Pause or Stop, and when iOS grants a background refresh. If none of these happens in time, the alerts stop until one does.
 
-iOS cannot end a repeating request by itself. A reminder with an end and more than 48 alerts to go starts as a repeating one (`Coverage.untilStopped`). When Mnesa runs with 48 or fewer left, it replaces that with one request per alert, which ends exactly. Mnesa runs when it is opened, when an alert is tapped or cleared, and when iOS grants a background refresh. If none of these happens before the end, alerts go on until one does.
+Extended reminders are promised half of the room and use all of it. When another reminder needs room, they give back only what was not promised. The date shown is always the promised one.
 
-Every change is saved, registered, read back from iOS and only then confirmed. If a step fails, the old schedule stays.
+Every change is saved, registered, read back from iOS and only then confirmed. If a step fails, the old schedule is put back and checked. If that fails too, Mnesa says so and tries again at every check.
 
 ## Not yet verified on an iPhone
 
-Delivery after force-quitting, in Low Power Mode and after a restart, stopping a long reminder on time, a clock change by hand, and battery use. The app icon is a development icon.
+Delivery after force-quitting, in Low Power Mode and after a restart, the alert buttons and clearing with Mnesa closed, a clock change by hand, and battery use. The app icon is a development icon.

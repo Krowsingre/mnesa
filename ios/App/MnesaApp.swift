@@ -15,9 +15,11 @@ struct MnesaApp: App {
         let engine = ReminderEngine(directory: AppModel.folder, gateway: Self.gateway)
         let model = AppModel(engine: engine)
         _model = State(initialValue: model)
-        receiver = AlertReceiver(engine: engine) { await model.refreshInBackground() }
+        receiver = AlertReceiver(engine: engine) { await model.respond($0, to: $1) }
         UNUserNotificationCenter.current().delegate = receiver
         SystemNotifications.registerCategory()
+        // iOS can start Mnesa without showing it, after an alert was answered. No screen appears then, so this cannot wait for one.
+        Task { await model.refreshInBackground() }
     }
 
     private static var gateway: any NotificationGateway {

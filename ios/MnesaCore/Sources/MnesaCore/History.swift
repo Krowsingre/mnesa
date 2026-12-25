@@ -71,7 +71,7 @@ public struct HistoryLog: Codable, Equatable, Sendable {
     public mutating func addRegistered(_ plan: SchedulePlan, after earlier: Date, through now: Date, delivered: [DeliveredAlert]) {
         guard !plan.requests.isEmpty else { return }
         var limit = now
-        if case .limited(let through) = plan.coverage { limit = min(now, through) }
+        if case .limited = plan.coverage { limit = min(now, plan.requests.map(\.fireDate).max()!) }
         guard var date = plan.reminder.latestOccurrence(after: earlier, through: limit) else { return }
         let ids = Set(plan.requests.map(\.id))
         let seen = delivered.filter { ids.contains($0.requestID) }.map(\.date)

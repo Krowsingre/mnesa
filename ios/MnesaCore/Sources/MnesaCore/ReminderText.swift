@@ -78,7 +78,6 @@ public struct ReminderText: Sendable {
             }
             length = seconds
         }
-        do { try draft.checkTiming() } catch { return (error as? ReminderDraft.Problem)?.message ?? "" }
         let start = now.wholeSecond
         let status = old?.status(at: now)
         var date = start.addingTimeInterval(Double(interval)), total = (length ?? 0) / interval
@@ -96,11 +95,8 @@ public struct ReminderText: Sendable {
         if status == .paused { first = "Stays paused. The first alert comes one interval after you resume." }
         if status == .ended { first = "Saving restarts this reminder. " + first }
         guard let length else { return first + (status == .paused ? "" : " Repeats until you pause or delete it.") }
-        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")." + (total > SchedulePlanner().endsByItself && !draft.usesMinutes ? " " + Self.stopHint : "")
+        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")."
     }
-
-    /// iOS cannot end a repeating alert by itself.
-    public static let stopHint = "Open Mnesa once before the end, so it stops on time."
 
     /// The line under the down time control.
     public func quietHint(_ draft: ReminderDraft, editing old: Reminder?, now: Date) -> String {
@@ -108,7 +104,7 @@ public struct ReminderText: Sendable {
         var named = draft
         named.title = "-"
         do { _ = try named.reminder(editing: old, now: now) } catch let problem as ReminderDraft.Problem {
-            if [.emptyQuiet, .alwaysQuiet, .quietInterval].contains(problem) { return problem.message }
+            if [.emptyQuiet, .alwaysQuiet].contains(problem) { return problem.message }
         } catch {}
         return "No alerts from \(time(minute: draft.quiet.start)) to \(time(minute: draft.quiet.end)), every day." + (draft.hasDuration ? " The duration keeps running." : "")
     }
@@ -118,7 +114,7 @@ public struct ReminderText: Sendable {
     }
 
     public func coverage(through date: Date, now: Date) -> String {
-        "Scheduled through \(when(date, now: now)). Open Mnesa before then to continue."
+        "Scheduled through \(when(date, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
     }
 }
 

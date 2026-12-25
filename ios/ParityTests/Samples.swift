@@ -11,7 +11,6 @@ enum Samples {
     static func reminder(_ index: Int, _ title: String, _ message: String, _ interval: Span, in minutes: Double, _ icon: ReminderIcon,
                          for hours: Int? = nil, _ alert: AlertStyle, paused: Bool = false) -> Reminder {
         var draft = ReminderDraft()
-        draft.allowsOldTiming = true
         draft.title = title; draft.message = message; draft.icon = icon; draft.alert = alert
         draft.intervalCount = interval.count; draft.intervalUnit = interval.unit
         if let hours { draft.hasDuration = true; draft.durationCount = hours }

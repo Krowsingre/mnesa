@@ -104,6 +104,18 @@ final class AppModel {
         }
     }
 
+    /// An alert was tapped, cleared or answered with one of its buttons, perhaps while Mnesa was closed.
+    func respond(_ action: SystemNotifications.Action?, to id: UUID?) async {
+        // Reads the files first when iOS has just started Mnesa, and adds alerts.
+        await refreshInBackground()
+        guard let id, reminder(id) != nil else { return }
+        switch action {
+        case .pause: await carryOut(.pause(id), .ask)
+        case .stop: await carryOut(.stop(id), .ask)
+        case .okay, nil: break
+        }
+    }
+
     func refreshInBackground() async {
         // Reading the files includes the same check.
         if hasStarted { await engine.reconcile() } else { await engine.start() }
@@ -117,7 +129,6 @@ final class AppModel {
             guard reminder.status(at: now) == .active else { return nil }
             switch coverage[reminder.id] {
             case .limited(let through): return now.addingTimeInterval(through.timeIntervalSince(now) / 2)
-            case .untilStopped: return reminder.endsAt?.addingTimeInterval(Double(-40 * reminder.intervalSeconds))
             // Notices a new time zone or a clock change.
             default: return reminder.quiet == nil ? nil : now.addingTimeInterval(12 * 3600)
             }
@@ -132,6 +143,11 @@ final class AppModel {
         coverage = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.current?.coverage ?? .none) })
         notificationsAllowed = await engine.isAllowed
         updateList()
+        // Something went wrong with nobody watching. It is said once, unless it is still wrong.
+        if sheet == nil, let record = records.first(where: { $0.lastError != nil }), let message = record.lastError {
+            sheet = .notice(title: "Check “\(record.current?.reminder.title ?? "")”", message: message)
+            await engine.clearErrors()
+        }
     }
 
     func updateList() {
@@ -150,12 +166,15 @@ final class AppModel {
             let event = HistoryEvent(reminder, date: date, state: .presented)
             Task { await engine.addToHistory(event); history = await engine.history.events }
             if reminder.alert.delivery.showsInApp { alerts.add(InAppAlert(reminder)) }
-            if case .limited = coverage[reminder.id] {
-                Task { await engine.repeatIfPossible(reminder.id); await refresh() }
+            Task {
+                await engine.repeatIfPossible(reminder.id)
+                await refresh()
+                // Adds alerts in place of this one, once iOS has delivered it.
+                try? await Task.sleep(for: .seconds(6))
+                await engine.reconcile()
+                await refresh()
             }
         }
-        // Few enough may be left to end it exactly, or it has just ended.
-        if coverage.values.contains(.untilStopped) { check() }
         updateList()
     }
 
@@ -198,6 +217,7 @@ final class AppModel {
                 case .toggle(let id):
                     if reminder(id)?.status(at: listDate) == .paused { alerts.remove(reminder: id) }
                     if case .choice = sheet { sheet = nil }
+                case .pause(let id), .stop(let id): alerts.remove(reminder: id)
                 }
             }
         } catch {
@@ -209,6 +229,11 @@ final class AppModel {
     func cancelChoice(_ change: ReminderChange) {
         // The draft is still there, so a save returns to it.
         if case .save(_, let id) = change { sheet = .editor(id) } else { sheet = nil }
+    }
+
+    /// Opens the reminder that did not fit, also after its switch was used.
+    func adjust(_ change: ReminderChange) {
+        if case .toggle(let id) = change { openEditor(id) } else { cancelChoice(change) }
     }
 
     func delete(_ id: UUID) {

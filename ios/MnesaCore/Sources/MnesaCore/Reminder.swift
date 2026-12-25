@@ -91,6 +91,8 @@ public struct Reminder: Codable, Equatable, Identifiable, Sendable {
     public var isPaused: Bool
     /// Seconds left until the next alert, frozen while paused.
     public var pausedRemaining: Int?
+    /// The person agreed that Mnesa has to add alerts now and then. Forgotten when the timing changes.
+    public var acceptsLimit: Bool?
     /// Increases with every change, so results for an older schedule can be ignored.
     public var revision: Int
 

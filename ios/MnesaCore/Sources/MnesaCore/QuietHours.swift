@@ -15,6 +15,10 @@ public struct QuietHours: Codable, Equatable, Sendable {
     /// Only tests replace this.
     nonisolated(unsafe) static var phoneZone: () -> TimeZone = { .current }
 
+    func contains(minute: Int) -> Bool {
+        start < end ? (start..<end).contains(minute) : minute >= start || minute < end
+    }
+
     private static let day = 86_400
     private static func wrap(_ seconds: Int) -> Int { (seconds % day + day) % day }
 

@@ -25,7 +25,6 @@ final class ParityTests: XCTestCase {
             // The prototype starts at 30 minutes.
             model.draft.intervalCount = 30
             model.draft.intervalUnit = .minutes
-            model.draft.allowsOldTiming = true
         }
         change(&model.draft)
     }
@@ -107,8 +106,14 @@ final class ParityTests: XCTestCase {
             Scene(name: "down-time-edit-end") { [self] in editor($0, 1) { $0.hasQuiet = true } },
             Scene(name: "large-down-time-end", typeSize: .accessibility3) { [self] in editor($0, 1) { $0.hasQuiet = true } },
             Scene(name: "start") { $0.openEditor(nil) },
-            Scene(name: "minutes") { $0.openEditor(nil); $0.draft.intervalCount = 5; $0.draft.setIntervalUnit(.minutes) },
-            Scene(name: "minutes-wrong") { $0.openEditor(nil); $0.draft.intervalUnit = .minutes },
+            Scene(name: "minutes") { $0.openEditor(nil); $0.draft.intervalCount = 5; $0.draft.intervalUnit = .minutes },
+            Scene(name: "extended") { m in
+                var long = Samples.all[0]
+                long.interval = Span(7, .minutes)
+                long.quiet = QuietHours(start: 1380, end: 420)
+                guard case .needsChoice(let choice) = SchedulePlanner().plan(long, now: Samples.now, slotsUsedByOthers: 3) else { return XCTFail("no choice") }
+                m.sheet = .choice(.toggle(long.id), choice)
+            },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
             Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },

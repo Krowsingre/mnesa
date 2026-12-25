@@ -23,7 +23,6 @@ final class SystemNotificationTests: XCTestCase {
 
     private func draft(_ count: Int, _ unit: TimeUnit, for duration: Span? = nil) -> ReminderDraft {
         var result = ReminderDraft()
-        result.allowsOldTiming = true
         result.title = "Real \(count) \(unit.rawValue)"
         result.intervalCount = count
         result.intervalUnit = unit
@@ -73,13 +72,18 @@ final class SystemNotificationTests: XCTestCase {
         let quick = try await save(hours)
         XCTAssertEqual(quick.requests.count, 16)
         await check("down time")
-        let long = try await save(draft(30, .minutes, for: Span(36, .hours)))
-        XCTAssertEqual(long.requests.count, 1)
-        await check("long, with an end")
-        let block = try await save(draft(2, .minutes, for: Span(1, .hours)))
-        XCTAssertEqual(block.requests.count, 30)
-        await check("an hour of minutes")
+        // Too long to set at once: it takes the spare room and gives it back to the next reminder.
+        let long = draft(30, .minutes, for: Span(48, .hours))
+        guard case .needsChoice = try await engine.perform(.save(long, editing: nil)) else { return XCTFail("no choice") }
+        guard case .done(let extended) = try await engine.perform(.save(long, editing: nil), resolution: .limitedCoverage) else { return XCTFail("not set") }
+        XCTAssertEqual(extended.requests.count, 38)
+        await check("extended")
+        let block = try await save(draft(5, .minutes, for: Span(1, .hours)))
+        XCTAssertEqual(block.requests.count, 12)
+        await check("beside an extended one")
         try await engine.delete(block.reminder.id)
+        await check("room given back")
+        try await engine.delete(extended.reminder.id)
         let uneven = try await save(draft(7, .minutes))
         await check("uneven")
 

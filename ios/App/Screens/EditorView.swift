@@ -57,7 +57,7 @@ struct EditorView: View {
             .accessibilityLabel("Notification message")
 
         FieldLabel("Repeat every").padding(.top, 24).accessibilityHidden(true)
-        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: Binding { model.draft.intervalUnit } set: { model.draft.setIntervalUnit($0) }, isFocused: focus == .interval) { focus = .interval }
+        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: $model.draft.intervalUnit, isFocused: focus == .interval) { focus = .interval }
             .focused($focus, equals: .interval)
 
         FieldLabel("Duration").padding(.top, 20)
@@ -109,7 +109,7 @@ struct EditorView: View {
     private var scheduleHint: String {
         let now = model.clock(), hint = model.text.scheduleHint(model.draft, editing: editing, now: now)
         guard let editing, !model.draft.changesTiming(of: editing, now: now) else { return hint }
-        if model.coverage[editing.id] == .untilStopped { return hint + " " + ReminderText.stopHint }
+        if model.coverage[editing.id] == .failed { return EngineError.scheduleLost.message }
         guard case .limited(let through) = model.coverage[editing.id] else { return hint }
         return model.text.coverage(through: through, now: now)
     }

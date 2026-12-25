@@ -20,10 +20,12 @@ struct SystemNotifications: NotificationGateway {
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
 
-    /// Lets Mnesa run for a moment when an alert is cleared, so it can add or stop alerts. It shows nothing.
+    enum Action: String, CaseIterable { case okay = "Okay", pause = "Pause", stop = "Stop" }
+
+    /// Buttons that work without opening Mnesa. Each of them, and clearing the alert, lets Mnesa add more alerts.
     static func registerCategory() {
         UNUserNotificationCenter.current().setNotificationCategories([
-            UNNotificationCategory(identifier: category, actions: [], intentIdentifiers: [], options: .customDismissAction)])
+            UNNotificationCategory(identifier: category, actions: Action.allCases.map { UNNotificationAction(identifier: $0.rawValue, title: $0.rawValue) }, intentIdentifiers: [], options: .customDismissAction)])
     }
 
     func add(_ request: ScheduledRequest) async throws {
@@ -92,10 +94,10 @@ struct SystemNotifications: NotificationGateway {
 /// Hears about alerts that arrive while Mnesa is open and about alerts that are tapped or cleared.
 final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     private let engine: ReminderEngine
-    private let refresh: @MainActor () async -> Void
-    init(engine: ReminderEngine, refresh: @escaping @MainActor () async -> Void) {
+    private let respond: @MainActor (SystemNotifications.Action?, UUID?) async -> Void
+    init(engine: ReminderEngine, respond: @escaping @MainActor (SystemNotifications.Action?, UUID?) async -> Void) {
         self.engine = engine
-        self.refresh = refresh
+        self.respond = respond
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
@@ -105,7 +107,8 @@ final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecke
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await engine.confirm(DeliveredAlert(requestID: response.notification.request.identifier, date: response.notification.date))
-        await refresh()
+        let id = response.notification.request.identifier
+        await engine.confirm(DeliveredAlert(requestID: id, date: response.notification.date))
+        await respond(.init(rawValue: response.actionIdentifier), ScheduledRequest.reminderID(in: id))
     }
 }
