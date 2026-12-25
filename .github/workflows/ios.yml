@@ -1,0 +1,86 @@
+name: iPhone app
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["ios/**", "!ios/TESTFLIGHT", "!ios/README.md", .github/workflows/ios.yml]
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path ios/MnesaCore
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26-intel]
+        # Comparing with the prototype takes three more machines, so it runs only when the commit message asks for it.
+        task: ${{ fromJSON(contains(github.event.head_commit.message, '[compare]') && '["compare393", "compare375", "compare430", "use"]' || '["use"]') }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    env: {TASK: "${{ matrix.task }}"}
+    defaults:
+      run: {working-directory: ios}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -q --break-system-packages pillow
+      - name: Build
+        run: |
+          set -o pipefail
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE" && xcodebuild -version
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-26' in k for x in d[k] if x['name']=='iPhone 17 Pro Max'][-1])")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$ID" || true) &
+          xcodebuild build-for-testing -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$ID" -derivedDataPath build/derived > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -n 15 build.log; exit 1; }
+          grep -E "warning:" build.log | grep -v appintents | sort -u | head -30 || true
+      - name: Start the simulator
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
+      - name: Compare with the prototype
+        if: startsWith(matrix.task, 'compare')
+        timeout-minutes: 14
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -retry-tests-on-failure -test-iterations 2 -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/ParityTests/${TASK/compare/testCompare} -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
+      - uses: actions/upload-artifact@v4
+        if: always() && startsWith(matrix.task, 'compare')
+        with: {name: "parity-${{ matrix.task }}", path: ios/build/parity}
+      - name: Print small copies
+        if: always() && startsWith(matrix.task, 'compare')
+        run: python3 ../.github/print_images.py build/parity
+      - name: Use the app
+        if: always() && matrix.task == 'use'
+        timeout-minutes: 20
+        run: |
+          run() { rm -rf build/ui.xcresult; xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log 2>&1; }
+          STATUS=0; run || STATUS=$?
+          # Only a simulator that never started the tests gets a second chance. A failed test does not.
+          if grep -q "failed to initialize for UI testing" ui.log; then
+            echo "The simulator did not start the tests. Restarting it."
+            xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
+            STATUS=0; run || STATUS=$?
+          fi
+          grep -E 'error:|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
+          exit $STATUS
+      - name: Use the real Notification Center
+        if: always() && matrix.task == 'use'
+        timeout-minutes: 6
+        run: |
+          STATUS=0
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/SystemNotificationTests -parallel-testing-enabled NO > real.log 2>&1 || STATUS=$?
+          grep -E "error:|Test Case.*(passed|failed|skipped)" real.log | cut -c1-900
+          if grep -q "Test Case.*skipped" real.log; then echo "Skipped tests prove nothing"; exit 1; fi
+          exit $STATUS
+      - name: Collect screenshots
+        if: always() && matrix.task == 'use'
+        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.task == 'use'
+        with: {name: "ui-${{ matrix.image }}", path: ios/build/ui}
+      - name: Print small copies of the app in use
+        if: always() && matrix.task == 'use'
+        run: python3 ../.github/print_images.py build/ui
