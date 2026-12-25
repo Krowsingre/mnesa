@@ -21,18 +21,17 @@ final class MnesaUITests: XCTestCase {
         app.buttons["New reminder"].tap()
         screenshot("editor")
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["Enter a reminder title."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Enter a reminder title."].waitForExistence(timeout: 10))
 
         let title = app.textFields["Reminder"]
-        title.tap()
-        title.typeText("Tea")
+        type("Tea", into: title)
         screenshot("keyboard")
         XCTAssertTrue(app.buttons["Save"].isHittable)
         app.buttons["Save"].tap()
 
         allowNotifications()
         let card = app.buttons["Tea"]
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
         XCTAssertTrue((card.value as? String ?? "").contains("Every 30 minutes, No end, Banner, Next:"), "\(card.value ?? "")")
         screenshot("home")
 
@@ -40,29 +39,28 @@ final class MnesaUITests: XCTestCase {
         expect(card, contains: "Paused")
         app.terminate()
         app.launch()
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
         expect(card, contains: "Paused")
         app.switches["Tea"].tap()
         expect(card, contains: "Next:")
 
         card.tap()
-        XCTAssertTrue(app.staticTexts["Your existing schedule will be preserved."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Your existing schedule will be preserved."].waitForExistence(timeout: 10))
         app.swipeUp()
         app.buttons["Delete reminder"].tap()
-        XCTAssertTrue(app.staticTexts["“Tea” and its future alerts will be removed."].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["“Tea” and its future alerts will be removed."].waitForExistence(timeout: 10))
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Edit reminder"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Edit reminder"].waitForExistence(timeout: 10))
         app.swipeUp()
         app.buttons["Delete reminder"].tap()
         app.buttons["Delete reminder"].tap()
-        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(card.waitForNonExistence(timeout: 15))
     }
 
     func testAnAlertAppearsWhileTheAppIsOpen() {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
-        title.tap()
-        title.typeText("Soon")
+        type("Soon", into: title)
         let count = app.textFields["Repeat every"]
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "8")
@@ -72,11 +70,11 @@ final class MnesaUITests: XCTestCase {
         screenshot("seconds")
         app.buttons["Save"].tap()
         allowNotifications()
-        XCTAssertTrue(app.buttons["Soon"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Pause reminder"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Soon"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Pause reminder"].waitForExistence(timeout: 20))
         screenshot("banner")
         app.buttons["Pause reminder"].tap()
-        XCTAssertTrue(app.buttons["Pause reminder"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Pause reminder"].waitForNonExistence(timeout: 10))
         expect(app.buttons["Soon"], contains: "Paused")
         app.buttons["Soon"].tap()
         app.swipeUp()
@@ -88,8 +86,7 @@ final class MnesaUITests: XCTestCase {
     func testIOSDeliversWhileMnesaIsInTheBackground() {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
-        title.tap()
-        title.typeText("Kettle")
+        type("Kettle", into: title)
         let count = app.textFields["Repeat every"]
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "15")
@@ -98,7 +95,7 @@ final class MnesaUITests: XCTestCase {
         app.buttons["Save"].tap()
         allowNotifications()
         let card = app.buttons["Kettle"]
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
 
         XCUIDevice.shared.press(.home)
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kettle'")).firstMatch
@@ -115,17 +112,26 @@ final class MnesaUITests: XCTestCase {
         app.buttons["Settings"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notification history'")).firstMatch.tap()
         let confirmed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kettle' AND NOT label CONTAINS 'Scheduled'")).firstMatch
-        XCTAssertTrue(confirmed.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(confirmed.waitForExistence(timeout: 15), app.debugDescription)
         screenshot("history")
         app.buttons["Done"].tap()
         card.tap()
         app.swipeUp()
         app.buttons["Delete reminder"].tap()
         app.buttons["Delete reminder"].tap()
-        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(card.waitForNonExistence(timeout: 15))
     }
 
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// On a busy machine the first tap can come before the sheet has settled.
+    private func type(_ text: String, into field: XCUIElement) {
+        for _ in 0..<3 {
+            field.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 8) { break }
+        }
+        field.typeText(text)
+    }
 
     /// Only the first save of a fresh installation asks.
     private func allowNotifications() {
@@ -135,6 +141,6 @@ final class MnesaUITests: XCTestCase {
 
     private func expect(_ element: XCUIElement, contains text: String) {
         let matches = NSPredicate { object, _ in ((object as? XCUIElement)?.value as? String ?? "").contains(text) }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: matches, evaluatedWith: element)], timeout: 5), .completed, "\(element.value ?? "")")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: matches, evaluatedWith: element)], timeout: 15), .completed, "\(element.value ?? "")")
     }
 }

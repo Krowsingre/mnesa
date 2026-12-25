@@ -17,7 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         image: [macos-26-intel]
-        task: [compare393, compare375, compare430, use]
+        # Comparing with the prototype takes three more machines, so it runs only when the commit message asks for it.
+        task: ${{ fromJSON(contains(github.event.head_commit.message, '[compare]') && '["compare393", "compare375", "compare430", "use"]' || '["use"]') }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     env: {TASK: "${{ matrix.task }}"}

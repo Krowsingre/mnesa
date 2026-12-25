@@ -160,32 +160,37 @@ final class AppModel {
         perform(.save(draft, editing: id))
     }
 
-    func toggle(_ id: UUID) { perform(.toggle(id)) }
+    /// Taps are never dropped: the engine takes them one at a time.
+    func toggle(_ id: UUID) { Task { await carryOut(.toggle(id), .ask) } }
 
     func perform(_ change: ReminderChange, resolution: ScheduleResolution = .ask) {
         guard !isWorking else { return }
         isWorking = true
         Task {
-            defer { isWorking = false }
-            do {
-                switch try await engine.perform(change, resolution: resolution) {
-                case .needsChoice(let choice):
-                    sheet = .choice(change, choice)
-                case .done:
-                    await refresh()
-                    switch change {
-                    case .save:
-                        filter = .all
-                        sheet = nil
-                    case .toggle(let id):
-                        if reminder(id)?.status(at: listDate) == .paused { alerts.remove(reminder: id) }
-                        if case .choice = sheet { sheet = nil }
-                    }
+            await carryOut(change, resolution)
+            isWorking = false
+        }
+    }
+
+    private func carryOut(_ change: ReminderChange, _ resolution: ScheduleResolution) async {
+        do {
+            switch try await engine.perform(change, resolution: resolution) {
+            case .needsChoice(let choice):
+                sheet = .choice(change, choice)
+            case .done:
+                await refresh()
+                switch change {
+                case .save:
+                    filter = .all
+                    sheet = nil
+                case .toggle(let id):
+                    if reminder(id)?.status(at: listDate) == .paused { alerts.remove(reminder: id) }
+                    if case .choice = sheet { sheet = nil }
                 }
-            } catch {
-                let message = (error as? EngineError)?.message ?? error.localizedDescription
-                if case .editor = sheet { editorError = message } else { sheet = .notice(title: "Reminder not changed", message: message) }
             }
+        } catch {
+            let message = (error as? EngineError)?.message ?? error.localizedDescription
+            if case .editor = sheet { editorError = message } else { sheet = .notice(title: "Reminder not changed", message: message) }
         }
     }
 
