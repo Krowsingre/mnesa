@@ -53,7 +53,7 @@ final class ReminderTests: XCTestCase {
 
     func testEditingAPausedReminderKeepsItPaused() throws {
         let old = try reminder(30, .minutes).paused(now: at(10))
-        var d = ReminderDraft(old)
+        var d = legacy(old)
         d.intervalCount = 45
         let new = try d.reminder(editing: old, now: at(20))
         XCTAssertTrue(new.isPaused)

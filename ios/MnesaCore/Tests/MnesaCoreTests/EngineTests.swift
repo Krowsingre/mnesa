@@ -399,4 +399,46 @@ final class EngineTests: XCTestCase {
         d.intervalCount = 30
         XCTAssertThrowsError(try d.reminder(editing: old, now: nine))
     }
+
+    /// Minute alerts run for one hour at most, and end by themselves.
+    func testMinuteBlock() async throws {
+        var d = draft(1, .minutes)
+        d.allowsOldTiming = false
+        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteBlock) }
+        d.setIntervalUnit(.minutes)
+        XCTAssertEqual(d.duration, Span(1, .hours))
+        d.intervalCount = 90
+        d.durationCount = 2
+        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteInterval) }
+        d.intervalCount = 1
+        XCTAssertThrowsError(try d.reminder(editing: nil, now: nine)) { XCTAssertEqual($0 as? ReminderDraft.Problem, .minuteBlock) }
+        d.durationCount = 1
+        // A reminder from 0.2 keeps its timing when only its text changes.
+        var old = ReminderDraft(try reminder(30, .minutes))
+        old.title = "New text"
+        XCTAssertNoThrow(try old.reminder(editing: try reminder(30, .minutes), now: nine))
+
+        let rig = await Rig()
+        try await rig.save(draft(1, .hours))
+        let plan = try await rig.save(d)
+        XCTAssertEqual(plan.coverage, .complete)
+        XCTAssertEqual(plan.requests.count, 60)
+        // Reminders that need one slot still fit beside it. One that needs 16 is refused, and nothing is lost.
+        try await rig.save(draft(2, .hours))
+        try await rig.save(draft(3, .hours))
+        var night = draft(1, .hours)
+        night.hasQuiet = true
+        do { try await rig.save(night); XCTFail() } catch { XCTAssertEqual(error as? EngineError, .noRoom) }
+        let highest = await rig.phone.highest, held = await rig.phone.pending().count
+        XCTAssertLessThanOrEqual(highest, 64)
+        XCTAssertEqual(held, 63)
+        try await rig.engine.delete(plan.reminder.id)
+        let left = await rig.phone.pending().count
+        XCTAssertEqual(left, 3)
+        // With too little room Mnesa asks first, and sets what fits exactly on time.
+        try await rig.save(night)
+        guard case .needsChoice(let choice) = try await rig.engine.perform(.save(d, editing: nil)) else { return XCTFail() }
+        XCTAssertNil(choice.restart)
+        guard case .limited = choice.limited?.coverage else { return XCTFail() }
+    }
 }

@@ -23,6 +23,7 @@ final class SystemNotificationTests: XCTestCase {
 
     private func draft(_ count: Int, _ unit: TimeUnit, for duration: Span? = nil) -> ReminderDraft {
         var result = ReminderDraft()
+        result.allowsOldTiming = true
         result.title = "Real \(count) \(unit.rawValue)"
         result.intervalCount = count
         result.intervalUnit = unit
@@ -42,7 +43,7 @@ final class SystemNotificationTests: XCTestCase {
         let held = await gateway.pending()
         XCTAssertEqual(Set(held.map(\.id)), Set(promised.map(\.id)), step)
         XCTAssertEqual(Set(held.map(\.fingerprint)), Set(promised.map(\.fingerprint)), step)
-        XCTAssertLessThanOrEqual(held.count, 60, step)
+        XCTAssertLessThanOrEqual(held.count, 63, step)
     }
 
     func testTriggersFireOnTheExactDates() throws {
@@ -75,6 +76,10 @@ final class SystemNotificationTests: XCTestCase {
         let long = try await save(draft(30, .minutes, for: Span(36, .hours)))
         XCTAssertEqual(long.requests.count, 1)
         await check("long, with an end")
+        let block = try await save(draft(2, .minutes, for: Span(1, .hours)))
+        XCTAssertEqual(block.requests.count, 30)
+        await check("an hour of minutes")
+        try await engine.delete(block.reminder.id)
         let uneven = try await save(draft(7, .minutes))
         await check("uneven")
 

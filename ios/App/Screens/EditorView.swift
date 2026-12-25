@@ -57,7 +57,7 @@ struct EditorView: View {
             .accessibilityLabel("Notification message")
 
         FieldLabel("Repeat every").padding(.top, 24).accessibilityHidden(true)
-        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: $model.draft.intervalUnit, isFocused: focus == .interval) { focus = .interval }
+        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: Binding { model.draft.intervalUnit } set: { model.draft.setIntervalUnit($0) }, isFocused: focus == .interval) { focus = .interval }
             .focused($focus, equals: .interval)
 
         FieldLabel("Duration").padding(.top, 20)

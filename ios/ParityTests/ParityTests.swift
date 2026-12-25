@@ -21,6 +21,12 @@ final class ParityTests: XCTestCase {
 
     func editor(_ model: AppModel, _ index: Int?, _ change: (inout ReminderDraft) -> Void = { _ in }) {
         model.openEditor(index.map { model.reminders[$0].id })
+        if index == nil {
+            // The prototype starts at 30 minutes.
+            model.draft.intervalCount = 30
+            model.draft.intervalUnit = .minutes
+            model.draft.allowsOldTiming = true
+        }
         change(&model.draft)
     }
 
@@ -100,7 +106,9 @@ final class ParityTests: XCTestCase {
             Scene(name: "down-time-end", allSizes: true) { [self] in editor($0, nil) { $0.hasQuiet = true; $0.hasDuration = true; $0.durationCount = 36; $0.intervalCount = 1; $0.intervalUnit = .hours } },
             Scene(name: "down-time-edit-end") { [self] in editor($0, 1) { $0.hasQuiet = true } },
             Scene(name: "large-down-time-end", typeSize: .accessibility3) { [self] in editor($0, 1) { $0.hasQuiet = true } },
-            Scene(name: "down-time-minutes-end") { [self] in editor($0, nil) { $0.hasQuiet = true } },
+            Scene(name: "start") { $0.openEditor(nil) },
+            Scene(name: "minutes") { $0.openEditor(nil); $0.draft.intervalCount = 5; $0.draft.setIntervalUnit(.minutes) },
+            Scene(name: "minutes-wrong") { $0.openEditor(nil); $0.draft.intervalUnit = .minutes },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
             Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },

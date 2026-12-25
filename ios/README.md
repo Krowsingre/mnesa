@@ -20,14 +20,19 @@ xcodebuild test -project ios/Mnesa.xcodeproj -scheme Mnesa -destination 'platfor
 
 ## How scheduling works
 
-iOS keeps 64 waiting notifications per app and silently drops the ones registered first beyond that, so Mnesa plans for at most 60.
+iOS keeps 64 waiting notifications per app and silently drops the ones registered first beyond that, so Mnesa plans for at most 60, or 63 beside an hour of minute alerts.
 
-1. No end date and the next alert is one full interval away: one repeating request.
-2. No end date and the interval divides a minute, hour, day or week: up to 12 repeating clock requests.
-3. Otherwise: one request per alert. Without an end date this has to stop somewhere, so Mnesa asks first and shows the date.
+The shortest interval is 1 minute. Minute intervals run for up to 1 hour at a time and are always set one alert at a time, so they end by themselves. A request is a rule, so one repeating request can fire any number of times.
+
+1. The next alert is one full interval away: one repeating request.
+2. The interval divides an hour, day or week: repeating clock requests, as many as fit.
+3. Down time, only for 1, 2, 3, 4, 6, 8, 12 or 24 hours: one daily request for each time of day outside the down time. Nothing is set for the other hours, and a duration keeps running through them.
+4. Otherwise: one request per alert. Without enough room for all of them Mnesa asks first and shows the date.
+
+iOS cannot end a repeating request by itself. A reminder with an end and more than 48 alerts to go starts as a repeating one (`Coverage.untilStopped`). When Mnesa runs with 48 or fewer left, it replaces that with one request per alert, which ends exactly. Mnesa runs when it is opened, when an alert is tapped or cleared, and when iOS grants a background refresh. If none of these happens before the end, alerts go on until one does.
 
 Every change is saved, registered, read back from iOS and only then confirmed. If a step fails, the old schedule stays.
 
 ## Not yet verified on an iPhone
 
-Delivery after force-quitting, in Low Power Mode and after a restart, intervals under a minute over a long time, a clock change by hand, and battery use. The app icon is a development icon.
+Delivery after force-quitting, in Low Power Mode and after a restart, stopping a long reminder on time, a clock change by hand, and battery use. The app icon is a development icon.

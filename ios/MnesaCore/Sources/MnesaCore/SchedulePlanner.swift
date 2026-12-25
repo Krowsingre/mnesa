@@ -146,11 +146,12 @@ public struct SchedulePlanner: Sendable {
         guard let next = reminder.upcoming(at: now) else {
             return .ready(SchedulePlan(reminder: reminder, requests: [], coverage: .none))
         }
-        let free = max(0, budget - slotsUsedByOthers)
+        // Beside an hour of minute alerts there is still room for a few reminders that need one slot.
+        let free = max(0, budget - slotsUsedByOthers, min(3, Self.systemLimit - 1 - slotsUsedByOthers))
         if let total = reminder.remainingCount(at: now) {
             // One by one ends exactly, as long as it leaves room for other reminders.
-            if total <= reach(free) { return .ready(oneShots(reminder, now: now, count: total, coverage: .complete)) }
-            if var plan = endless(reminder, next: next, now: now, free: free), plan.requests.count < total {
+            if total <= reach(free) || isBlock(reminder) && total <= Self.systemLimit - 1 - slotsUsedByOthers { return .ready(oneShots(reminder, now: now, count: total, coverage: .complete)) }
+            if !isBlock(reminder), var plan = endless(reminder, next: next, now: now, free: free), plan.requests.count < total {
                 plan.coverage = .untilStopped
                 return .ready(plan)
             }
@@ -164,6 +165,11 @@ public struct SchedulePlanner: Sendable {
         return .needsChoice(ScheduleChoice(
             restart: reminder.quiet != nil || restarted.nextDue == next ? nil : endless(restarted, next: restarted.nextDue, now: now, free: free),
             limited: limited(reminder, now: now, free: free)))
+    }
+
+    /// An hour of minute alerts must end by itself, so it is always set one by one.
+    private func isBlock(_ reminder: Reminder) -> Bool {
+        reminder.intervalSeconds < 3600 && (reminder.duration?.validSeconds ?? .max) <= ReminderDraft.longestMinuteBlock
     }
 
     private func endless(_ reminder: Reminder, next: Date, now: Date, free: Int) -> SchedulePlan? {

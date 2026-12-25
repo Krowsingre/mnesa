@@ -21,7 +21,7 @@ final class MnesaUITests: XCTestCase {
         app.buttons["New reminder"].tap()
         screenshot("editor")
         app.buttons["Every day"].tap()
-        XCTAssertTrue(app.staticTexts["With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No alerts from 11:00 PM to 7:00 AM, every day."].waitForExistence(timeout: 10))
         screenshot("down time")
         app.buttons["None"].tap()
         app.buttons["Save"].tap()
@@ -38,7 +38,7 @@ final class MnesaUITests: XCTestCase {
         allowNotifications()
         let card = app.buttons["Tea"]
         XCTAssertTrue(card.waitForExistence(timeout: 15))
-        XCTAssertTrue((card.value as? String ?? "").contains("Every 30 minutes, No end, Banner, Next:"), "\(card.value ?? "")")
+        XCTAssertTrue((card.value as? String ?? "").contains("Every hour, No end, Banner, Next:"), "\(card.value ?? "")")
         screenshot("home")
 
         app.switches["Tea"].tap()
@@ -67,12 +67,8 @@ final class MnesaUITests: XCTestCase {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
         type("Soon", into: title)
-        let count = app.textFields["Repeat every"]
-        count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "1")
-        XCTAssertEqual(count.value as? String, "1")
+        repeatEveryMinute()
         screenshot("number")
-        hideKeyboard()
         app.buttons["Save"].tap()
         allowNotifications()
         XCTAssertTrue(app.buttons["Soon"].waitForExistence(timeout: 15))
@@ -92,10 +88,7 @@ final class MnesaUITests: XCTestCase {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
         type("Kettle", into: title)
-        let count = app.textFields["Repeat every"]
-        count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "1")
-        hideKeyboard()
+        repeatEveryMinute()
         app.buttons["Save"].tap()
         allowNotifications()
         let card = app.buttons["Kettle"]
@@ -137,6 +130,20 @@ final class MnesaUITests: XCTestCase {
             print("error: tap \(attempt) did not focus the field, trying again")
         }
         field.typeText(text)
+    }
+
+    /// Minutes fill in the one hour they may run.
+    private func repeatEveryMinute() {
+        hideKeyboard()
+        app.buttons["Repeat every unit"].tap()
+        app.buttons["Minutes"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '60 total alerts.'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["Duration"].value as? String, "1")
+        let count = app.textFields["Repeat every"]
+        count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        count.typeText(XCUIKeyboardKey.delete.rawValue + "1")
+        XCTAssertEqual(count.value as? String, "1")
+        hideKeyboard()
     }
 
     private func hideKeyboard() {

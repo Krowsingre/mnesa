@@ -78,6 +78,7 @@ public struct ReminderText: Sendable {
             }
             length = seconds
         }
+        do { try draft.checkTiming() } catch { return (error as? ReminderDraft.Problem)?.message ?? "" }
         let start = now.wholeSecond
         let status = old?.status(at: now)
         var date = start.addingTimeInterval(Double(interval)), total = (length ?? 0) / interval
@@ -95,7 +96,7 @@ public struct ReminderText: Sendable {
         if status == .paused { first = "Stays paused. The first alert comes one interval after you resume." }
         if status == .ended { first = "Saving restarts this reminder. " + first }
         guard let length else { return first + (status == .paused ? "" : " Repeats until you pause or delete it.") }
-        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")." + (total > SchedulePlanner().endsByItself ? " " + Self.stopHint : "")
+        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")." + (total > SchedulePlanner().endsByItself && !draft.usesMinutes ? " " + Self.stopHint : "")
     }
 
     /// iOS cannot end a repeating alert by itself.

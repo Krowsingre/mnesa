@@ -6,19 +6,24 @@ public struct ReminderDraft: Equatable, Sendable {
     public static let messageLimit = 300
     /// Below a minute iOS cannot repeat one request, and delivery is less dependable.
     public static let shortestInterval = 60
+    /// Minute alerts are set for one block of this length at a time.
+    public static let longestMinuteBlock = 3600
 
     public var title = ""
     public var message = ""
     public var icon = ReminderIcon.bell
     public var alert = AlertStyle.banner
     /// Nil while the field holds something that is not a whole number.
-    public var intervalCount: Int? = 30
-    public var intervalUnit = TimeUnit.minutes
+    public var intervalCount: Int? = 1
+    public var intervalUnit = TimeUnit.hours
     public var hasDuration = false
     public var durationCount: Int? = 8
     public var durationUnit = TimeUnit.hours
     public var hasQuiet = false
     public var quiet = QuietHours(start: 23 * 60, end: 7 * 60)
+
+    /// Lets tests build reminders the way version 0.2 did, with minute alerts of any length. Never set by the app.
+    public var allowsOldTiming = false
 
     public init() {}
 
@@ -41,7 +46,7 @@ public struct ReminderDraft: Equatable, Sendable {
     }
 
     public enum Problem: Error, Equatable, Sendable {
-        case missingTitle, invalidInterval, invalidDuration, emptyQuiet, alwaysQuiet, quietInterval
+        case missingTitle, invalidInterval, invalidDuration, emptyQuiet, alwaysQuiet, quietInterval, minuteInterval, minuteBlock
 
         public var message: String {
             switch self {
@@ -51,12 +56,35 @@ public struct ReminderDraft: Equatable, Sendable {
             case .emptyQuiet: "Choose two different times for the down time."
             case .alwaysQuiet: "Every alert would fall in the down time."
             case .quietInterval: "With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours."
+            case .minuteInterval: "Choose 1 to 60 minutes, or use whole hours."
+            case .minuteBlock: "Minute alerts run for up to 1 hour at a time."
             }
         }
     }
 
     public var interval: Span? { intervalCount.map { Span($0, intervalUnit) } }
     public var duration: Span? { hasDuration ? durationCount.map { Span($0, durationUnit) } : nil }
+
+    /// Anything but whole hours.
+    public var usesMinutes: Bool { interval?.validSeconds.map { $0 % 3600 != 0 } ?? (intervalUnit == .minutes) }
+
+    /// Switching to minutes fills in the one hour they may run, unless a shorter duration is already set.
+    public mutating func setIntervalUnit(_ unit: TimeUnit) {
+        intervalUnit = unit
+        guard usesMinutes, !hasDuration || (duration?.validSeconds ?? .max) > Self.longestMinuteBlock else { return }
+        hasDuration = true
+        durationCount = 1
+        durationUnit = .hours
+    }
+
+    /// Rules for new timing. Reminders from an earlier version keep running, and their text can still be edited.
+    func checkTiming() throws {
+        guard !allowsOldTiming || (interval?.validSeconds ?? 0) < Self.shortestInterval, let seconds = interval?.validSeconds else { return }
+        if seconds < Self.shortestInterval { throw Problem.invalidInterval }
+        guard usesMinutes else { return }
+        if seconds > 3600 { throw Problem.minuteInterval }
+        guard let length = duration?.validSeconds, length <= Self.longestMinuteBlock else { throw Problem.minuteBlock }
+    }
 
     /// Whether saving would restart the timing. Equal lengths in other units (60 minutes, 1 hour) do not.
     public func changesTiming(of reminder: Reminder?, now: Date) -> Bool {
@@ -82,8 +110,7 @@ public struct ReminderDraft: Equatable, Sendable {
     /// The reminder to save. Pass `restart` to begin a new interval even when only the content changed.
     public func reminder(editing old: Reminder?, now: Date, id: UUID = UUID(), restart: Bool = false) throws -> Reminder {
         try validate()
-        // A shorter reminder from an earlier version keeps running, and its text can still be edited.
-        if interval!.validSeconds! < Self.shortestInterval, changesTiming(of: old, now: now) { throw Problem.invalidInterval }
+        if changesTiming(of: old, now: now) { try checkTiming() }
         let start = now.wholeSecond
         let interval = interval!, seconds = interval.validSeconds!
         var result = old ?? Reminder(

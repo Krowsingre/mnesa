@@ -43,7 +43,7 @@ final class PlannerTests: XCTestCase {
         guard case .needsChoice(let choice) = planner.plan(r, now: at(10), slotsUsedByOthers: 0) else { return XCTFail() }
         XCTAssertNil(choice.restart)
         XCTAssertEqual(choice.limited?.coverage, .limited(through: at(13 + 7 * 47)))
-        guard case .needsChoice(let none) = planner.plan(r, now: at(10), slotsUsedByOthers: 60) else { return XCTFail() }
+        guard case .needsChoice(let none) = planner.plan(r, now: at(10), slotsUsedByOthers: 63) else { return XCTFail() }
         XCTAssertNil(none.limited)
     }
 

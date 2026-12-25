@@ -9,6 +9,7 @@ func at(_ minutes: Double) -> Date { nine.addingTimeInterval(minutes * 60) }
 func draft(_ count: Int, _ unit: TimeUnit, for duration: Span? = nil, title: String = "Drink water") -> ReminderDraft {
     var result = ReminderDraft()
     result.title = title
+    result.allowsOldTiming = true
     result.intervalCount = count
     result.intervalUnit = unit
     result.hasDuration = duration != nil
@@ -160,4 +161,10 @@ struct Rig {
         return plan
     }
     func ids() async -> Set<String> { Set(await phone.pending().map(\.id)) }
+}
+
+func legacy(_ reminder: Reminder) -> ReminderDraft {
+    var result = ReminderDraft(reminder)
+    result.allowsOldTiming = true
+    return result
 }

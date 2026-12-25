@@ -49,7 +49,7 @@ public enum EngineError: Error, Equatable, Sendable {
         case .notFound: "This reminder no longer exists."
         case .couldNotSave: "Mnesa could not save this change. Nothing was changed."
         case .couldNotSchedule: "Your iPhone did not accept this schedule. Nothing was changed."
-        case .noRoom: "There is no room for this schedule. Pause or delete a reminder first."
+        case .noRoom: "There is no room for this schedule. Wait until your minute alerts end, or pause a reminder first."
         case .storageLocked: "Unlock your iPhone, then open Mnesa again."
         }
     }
