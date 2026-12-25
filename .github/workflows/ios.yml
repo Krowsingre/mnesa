@@ -23,6 +23,7 @@ jobs:
       run: {working-directory: ios}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m pip install -q --break-system-packages pillow
       - name: Build
         run: |
           set -o pipefail
@@ -44,6 +45,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
+      - name: Print small copies
+        if: always()
+        run: python3 ../.github/print_images.py build/parity
       - name: Use the app
         if: always()
         timeout-minutes: 10
@@ -56,3 +60,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "ui-${{ matrix.image }}", path: ios/build/ui}
+      - name: Print small copies of the app in use
+        if: always()
+        run: python3 ../.github/print_images.py build/ui

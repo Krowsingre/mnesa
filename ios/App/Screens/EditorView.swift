@@ -48,6 +48,7 @@ struct EditorView: View {
             .type(16)
             .fieldBox(isFocused: focus == .title)
             .focused($focus, equals: .title)
+            .accessibilityLabel("Reminder")
 
         FieldLabel("Notification message").padding(.top, 20).accessibilityHidden(true)
         TextField("Notification message", text: limited($model.draft.message, ReminderDraft.messageLimit), prompt: prompt("Add a message (optional)"), axis: .vertical)
@@ -55,6 +56,7 @@ struct EditorView: View {
             .type(16)
             .fieldBox(isFocused: focus == .message)
             .focused($focus, equals: .message)
+            .accessibilityLabel("Notification message")
 
         FieldLabel("Repeat every").padding(.top, 20).accessibilityHidden(true)
         SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: $model.draft.intervalUnit, isFocused: focus == .interval)
@@ -146,6 +148,7 @@ private struct SpanRow: View {
                 .multilineTextAlignment(.center)
                 .type(16, tabular: true)
                 .fieldBox(isFocused: isFocused)
+                .accessibilityLabel(label)
             Menu {
                 Picker("\(label) unit", selection: $unit) {
                     ForEach(TimeUnit.allCases, id: \.self) { Text($0.title).tag($0) }
