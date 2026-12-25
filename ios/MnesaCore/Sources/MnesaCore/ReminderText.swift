@@ -70,6 +70,7 @@ public struct ReminderText: Sendable {
     public func scheduleHint(_ draft: ReminderDraft, editing old: Reminder?, now: Date) -> String {
         guard draft.changesTiming(of: old, now: now) else { return "Your existing schedule will be preserved." }
         guard let interval = draft.interval?.validSeconds else { return "Choose a repeat interval." }
+        guard interval >= ReminderDraft.shortestInterval else { return "The shortest interval is 1 minute." }
         var length: Int?
         if draft.hasDuration {
             guard let seconds = draft.duration?.validSeconds, seconds >= interval else {
@@ -79,15 +80,41 @@ public struct ReminderText: Sendable {
         }
         let start = now.wholeSecond
         let status = old?.status(at: now)
-        var first = "First alert at \(when(start.addingTimeInterval(Double(interval)), now: now))."
+        var date = start.addingTimeInterval(Double(interval)), total = (length ?? 0) / interval
+        if draft.hasQuiet {
+            var named = draft
+            named.title = "-"
+            do {
+                var reminder = try named.reminder(editing: old, now: now)
+                reminder.isPaused = false
+                date = reminder.upcoming(at: now) ?? date
+                if length != nil { total = reminder.remainingCount(at: now) ?? total }
+            } catch { return "Check the down time below." }
+        }
+        var first = "First alert at \(when(date, now: now))."
         if status == .paused { first = "Stays paused. The first alert comes one interval after you resume." }
         if status == .ended { first = "Saving restarts this reminder. " + first }
         guard let length else { return first + (status == .paused ? "" : " Repeats until you pause or delete it.") }
-        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(length / interval) total alerts."
+        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")."
+    }
+
+    /// The line under the down time control.
+    public func quietHint(_ draft: ReminderDraft, editing old: Reminder?, now: Date) -> String {
+        guard draft.hasQuiet else { return "Alerts can arrive at any time of day." }
+        var named = draft
+        named.title = "-"
+        do { _ = try named.reminder(editing: old, now: now) } catch let problem as ReminderDraft.Problem {
+            if [.emptyQuiet, .alwaysQuiet].contains(problem) { return problem.message }
+        } catch {}
+        return "No alerts from \(time(minute: draft.quiet.start)) to \(time(minute: draft.quiet.end)), every day." + (draft.hasDuration ? " The duration keeps running." : "")
+    }
+
+    private func time(minute: Int) -> String {
+        time(calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date(timeIntervalSince1970: 1_798_102_800)) ?? Date())
     }
 
     public func coverage(through date: Date, now: Date) -> String {
-        "Scheduled through \(when(date, now: now)). Open Mnesa before then to continue."
+        "Scheduled through \(when(date, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
     }
 }
 

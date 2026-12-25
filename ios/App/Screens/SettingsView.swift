@@ -46,8 +46,10 @@ struct SettingsView: View {
         guard model.notificationsAllowed else { return "Notifications are off for Mnesa. Alerts appear only while the app is open." }
         let now = model.listDate
         let limited = model.reminders.compactMap { reminder -> String? in
-            guard case .limited(let through) = model.coverage[reminder.id], reminder.status(at: now) == .active else { return nil }
-            return "“\(reminder.title)” is scheduled through \(model.text.when(through, now: now)). Open Mnesa before then to continue."
+            guard reminder.status(at: now) == .active else { return nil }
+            if model.coverage[reminder.id] == .failed { return "“\(reminder.title)” is not scheduled. Open Mnesa again to retry." }
+            guard case .limited(let through) = model.coverage[reminder.id] else { return nil }
+            return "“\(reminder.title)” is scheduled through \(model.text.when(through, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
         }
         return (["Your iPhone delivers alerts while Mnesa is closed. Focus and your notification settings still apply."] + limited).joined(separator: " ")
     }

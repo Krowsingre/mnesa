@@ -21,6 +21,8 @@ public struct ReminderBook: Codable, Equatable, Sendable {
 public enum ReminderChange: Equatable, Sendable {
     case save(ReminderDraft, editing: UUID?)
     case toggle(UUID)
+    case pause(UUID)
+    case stop(UUID)
 }
 
 public enum ScheduleResolution: Sendable {
@@ -40,6 +42,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case notFound
     case couldNotSave
     case couldNotSchedule
+    /// The change failed and the schedule before it could not be put back completely.
+    case scheduleLost
     case noRoom
     case storageLocked
 
@@ -49,7 +53,8 @@ public enum EngineError: Error, Equatable, Sendable {
         case .notFound: "This reminder no longer exists."
         case .couldNotSave: "Mnesa could not save this change. Nothing was changed."
         case .couldNotSchedule: "Your iPhone did not accept this schedule. Nothing was changed."
-        case .noRoom: "There is no room for this schedule. Pause or delete a reminder first."
+        case .scheduleLost: "Your iPhone did not accept this schedule, and some earlier alerts of this reminder are missing. Open Mnesa again to retry."
+        case .noRoom: "Your other reminders leave no room for this one. Pause or shorten one of them first."
         case .storageLocked: "Unlock your iPhone, then open Mnesa again."
         }
     }
@@ -57,12 +62,20 @@ public enum EngineError: Error, Equatable, Sendable {
 
 public enum StorageState: Equatable, Sendable { case ready, recovered, damaged, locked }
 
+/// Everything the app shows, read at one moment. A higher number is newer.
+public struct EngineSnapshot: Sendable {
+    public var number: Int
+    public var records: [ReminderRecord]
+    public var history: [HistoryEvent]
+    public var isAllowed: Bool
+}
+
 /// Owns every reminder. Changes run one at a time: saved first, then registered, checked and confirmed.
 public actor ReminderEngine {
     private let store: FileStore<ReminderBook>
     private let historyStore: FileStore<HistoryLog>
     private let gateway: any NotificationGateway
-    private let planner: SchedulePlanner
+    private let planner = SchedulePlanner()
     private let clock: @Sendable () -> Date
 
     private var book = ReminderBook()
@@ -71,15 +84,15 @@ public actor ReminderEngine {
 
     /// Alerts the person opened, which Notification Center no longer lists.
     private var tapped: [DeliveredAlert] = []
+    private var hasLoaded = false
+    private var snapshots = 0
     private var isBusy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    public init(directory: URL, files: any FileAccess = DiskFiles(), gateway: any NotificationGateway,
-                planner: SchedulePlanner = SchedulePlanner(), clock: @escaping @Sendable () -> Date = { Date() }) {
+    public init(directory: URL, files: any FileAccess = DiskFiles(), gateway: any NotificationGateway, clock: @escaping @Sendable () -> Date = { Date() }) {
         store = FileStore(url: directory.appendingPathComponent("reminders.json"), version: 1, files: files)
         historyStore = FileStore(url: directory.appendingPathComponent("history.json"), version: 1, files: files)
         self.gateway = gateway
-        self.planner = planner
         self.clock = clock
     }
 
@@ -88,11 +101,19 @@ public actor ReminderEngine {
 
     public var isAllowed: Bool { get async { await gateway.isAllowed() } }
 
+    public func snapshot() async -> EngineSnapshot {
+        let allowed = await gateway.isAllowed()
+        // Nothing below waits, so the parts belong together.
+        snapshots += 1
+        return EngineSnapshot(number: snapshots, records: records, history: history.events, isAllowed: allowed)
+    }
+
     // MARK: Loading
 
-    /// Reads the files and settles anything a crash left unfinished.
+    /// Reads the files and settles anything a crash left unfinished. Later calls only check the schedule.
     public func start() async {
         await exclusively {
+            if self.hasLoaded { return await self.reconcileNow() }
             switch self.store.load() {
             case .empty: self.storage = .ready
             case .loaded(let book): self.book = book.withoutDuplicates; self.storage = .ready
@@ -109,7 +130,8 @@ public actor ReminderEngine {
             case .loaded(let log), .recovered(let log): self.history = log
             case .empty, .damaged, .locked: break
             }
-            if self.storage != .locked { await self.reconcileNow() }
+            self.hasLoaded = self.storage != .locked
+            if self.hasLoaded { await self.reconcileNow() }
         }
     }
 
@@ -134,41 +156,65 @@ public actor ReminderEngine {
             do { reminder = try draft.reminder(editing: old?.current?.reminder, now: now) }
             catch let problem as ReminderDraft.Problem { throw EngineError.invalid(problem) }
             // An icon change, or Banner to Alert, does not touch what iOS holds.
-            if let plan = old?.current, plan.coverage != .notAllowed, plan.requests.first?.content ?? NotificationContent(reminder) == NotificationContent(reminder),
+            if let plan = old?.current, plan.coverage != .notAllowed, plan.coverage != .failed, plan.reminder.quiet == reminder.quiet, plan.requests.first?.content ?? NotificationContent(reminder) == NotificationContent(reminder),
                !draft.changesTiming(of: plan.reminder, now: now) {
-                return .done(try replaceWithoutScheduling(old!, SchedulePlan(reminder: reminder, requests: plan.requests, coverage: plan.coverage)))
+                return .done(try replaceWithoutScheduling(old!, SchedulePlan(reminder: reminder, requests: plan.requests, coverage: plan.coverage, zone: plan.zone)))
             }
         case .toggle(let id):
             old = try record(id)
             reminder = old!.current!.reminder.toggled(now: now)
+        case .pause(let id):
+            old = try record(id)
+            guard old!.current!.reminder.status(at: now) == .active else { return .done(old!.current!) }
+            reminder = old!.current!.reminder.paused(now: now)
+        case .stop(let id):
+            old = try record(id)
+            guard old!.current!.reminder.status(at: now) != .ended else { return .done(old!.current!) }
+            reminder = old!.current!.reminder.stopped(now: now)
         }
         if resolution == .restartInterval { reminder.restartInterval(now: now) }
 
         guard reminder.upcoming(at: now) != nil, await gateway.isAllowed() else {
             let coverage: Coverage = reminder.upcoming(at: now) == nil ? .none : .notAllowed
-            return .done(try await commit(SchedulePlan(reminder: reminder, requests: [], coverage: coverage), replacing: old))
+            return .done(try await apply(old, to: SchedulePlan(reminder: reminder, requests: [], coverage: coverage)))
         }
         let used = await slotsUsed(except: reminder.id, now: now)
-        switch planner.plan(reminder, now: now, slotsUsedByOthers: used) {
+        // Changing only the text must not shorten what was promised.
+        let promised = old?.current.map { $0.reminder.nextDue == reminder.nextDue ? $0.needed(at: now).count : 0 } ?? 0
+        switch planner.plan(reminder, now: now, slotsUsedByOthers: used, keeping: promised) {
         case .ready(let plan):
-            return .done(try await commit(plan, replacing: old))
+            return .done(try await apply(old, to: plan))
         case .needsChoice(let choice):
             guard choice.limited != nil || choice.restart != nil else { throw EngineError.noRoom }
-            guard resolution == .limitedCoverage, let plan = choice.limited else { return .needsChoice(choice) }
-            return .done(try await commit(plan, replacing: old))
+            // Agreed once is enough, unless restarting the interval would do better.
+            let isAgreed = resolution == .limitedCoverage || reminder.acceptsLimit == true && choice.restart == nil
+            guard isAgreed, var plan = choice.limited else { return .needsChoice(choice) }
+            plan.reminder.acceptsLimit = true
+            return .done(try await apply(old, to: plan))
         }
     }
 
-    /// Right when an alert is due, a limited reminder can go back to one endless request without moving.
-    public func becomeEndlessIfPossible(_ id: UUID) async {
+    /// Commits a change, then deals out the room that is left, also when the change failed.
+    private func apply(_ old: ReminderRecord?, to target: SchedulePlan) async throws -> SchedulePlan {
+        let result: Result<SchedulePlan, any Error>
+        do { result = .success(try await commit(target, replacing: old)) } catch { result = .failure(error) }
+        await shareRoom()
+        try? store.save(book)
+        let plan = try result.get()
+        return book.records.first { $0.id == plan.reminder.id }?.current ?? plan
+    }
+
+    /// Right when an alert is due, a reminder that takes several requests can go back to a single repeating one without moving.
+    public func repeatIfPossible(_ id: UUID) async {
         await exclusively {
             let now = self.clock()
             guard self.storage != .locked, let old = try? self.record(id), var reminder = old.current?.reminder,
-                  case .limited = old.current?.coverage, reminder.endsAt == nil, await self.gateway.isAllowed() else { return }
+                  reminder.endsAt == nil, reminder.quiet == nil, old.current!.requests.count > 1, await self.gateway.isAllowed() else { return }
             reminder.revision += 1
-            guard case .ready(let plan) = self.planner.plan(reminder, now: now, slotsUsedByOthers: await self.slotsUsed(except: id, now: now)) else { return }
-            // If this fails, the limited schedule is still there.
-            _ = try? await self.commit(plan, replacing: old)
+            guard case .ready(let plan) = self.planner.plan(reminder, now: now, slotsUsedByOthers: await self.slotsUsed(except: id, now: now)),
+                  plan.requests.count == 1 else { return }
+            // If this fails, the old schedule is still there.
+            _ = try? await self.apply(old, to: plan)
         }
     }
 
@@ -179,6 +225,8 @@ public actor ReminderEngine {
             record.isDeleting = true
             try self.persist(record)
             await self.finishDeleting(record)
+            await self.shareRoom()
+            try? self.store.save(self.book)
         }
     }
 
@@ -198,25 +246,33 @@ public actor ReminderEngine {
         let now = clock(), id = target.reminder.id
         let previous = old?.current?.requests.filter { $0.isExpected(at: now) } ?? []
         var target = target
-        // Never pass the system limit, even for a moment: reuse the old IDs when both sets do not fit.
-        if await slotsUsed(except: id, now: now) + previous.count + target.requests.count > SchedulePlanner.systemLimit {
+        // Never pass the system limit, even for a moment. Other reminders first give back what they were not promised.
+        // When both sets still do not fit, the old IDs are used again.
+        let others = await pendingOfOthers(id) + previous.count
+        let missing = others + target.requests.count - SchedulePlanner.systemLimit
+        if missing > 0, await takeBack(missing, except: id) < missing {
             for (index, request) in previous.enumerated() where index < target.requests.count { target.requests[index].id = request.id }
         }
-        let others = await alertsOfOthers(id)
+        let kept = await alertsOfOthers(id)
         var record = old ?? ReminderRecord(id: id)
         record.unfinished = target
         record.lastError = nil
         try persist(record)
 
-        guard await register(target.requests), await holds(target, now: clock()), await others.isSubset(of: alertsOfOthers(id)) else {
+        guard await register(target.requests), await holds(target, now: clock()), await kept.isSubset(of: alertsOfOthers(id)) else {
             await restore(previous, removing: target.requests)
             record.unfinished = nil
-            record.lastError = EngineError.couldNotSchedule.message
+            var error = EngineError.couldNotSchedule
+            // Putting the old alerts back is checked as well, and tried a second time in full.
+            if let plan = old?.current, plan.reminder.status(at: now) == .active, !(await holds(plan, now: clock())) {
+                await repair(&record, plan, now: clock(), allowed: await gateway.isAllowed())
+                if record.current?.coverage == .failed { error = .scheduleLost }
+            }
             var next = book
             next.records.removeAll { $0.id == id && old == nil }
             if old != nil { next.put(record) }
             if (try? store.save(next)) != nil { book = next }
-            throw EngineError.couldNotSchedule
+            throw error
         }
         await finish(&record, target)
         return target
@@ -225,7 +281,8 @@ public actor ReminderEngine {
     /// Removes the old alerts and marks the new schedule confirmed.
     private func finish(_ record: inout ReminderRecord, _ target: SchedulePlan) async {
         let keep = Set(target.requests.map(\.id))
-        let outdated = record.current?.requests.map(\.id).filter { !keep.contains($0) } ?? []
+        let now = clock()
+        let outdated = record.current?.requests.filter { !keep.contains($0.id) && !$0.isArriving(at: now) }.map(\.id) ?? []
         await gateway.removePending(ids: outdated)
         record.current = target
         record.unfinished = nil
@@ -257,6 +314,14 @@ public actor ReminderEngine {
         return plan
     }
 
+    /// The person has seen the message. A schedule that is still missing keeps it.
+    public func clearErrors() async {
+        await exclusively {
+            for index in self.book.records.indices where self.book.records[index].current?.coverage != .failed { self.book.records[index].lastError = nil }
+            try? self.store.save(self.book)
+        }
+    }
+
     // MARK: Checking
 
     /// Compares every reminder with what iOS holds. Runs on launch, on return to the foreground and after permission changes.
@@ -268,7 +333,9 @@ public actor ReminderEngine {
         let allowed = await gateway.isAllowed()
         for record in book.records where record.isDeleting { await finishDeleting(record) }
         await updateHistory()
-        for var record in book.records {
+        // Read again each time: making room for one reminder can change the next.
+        for id in book.records.map(\.id) {
+            guard var record = book.records.first(where: { $0.id == id }) else { continue }
             let now = clock()
             if let target = record.unfinished {
                 await settle(&record, target, now: now, allowed: allowed)
@@ -278,7 +345,7 @@ public actor ReminderEngine {
             record.lastChecked = now
             if record.current == nil { book.records.removeAll { $0.id == record.id } } else { book.put(record) }
         }
-        if allowed { await extendLimited() }
+        if allowed { await shareRoom() }
         await removeStrays()
         // A failed write here loses nothing: the same check runs again next time.
         try? store.save(book)
@@ -300,18 +367,53 @@ public actor ReminderEngine {
     }
 
     private func repair(_ record: inout ReminderRecord, _ plan: SchedulePlan, now: Date, allowed: Bool) async {
-        if plan.coverage == .notAllowed {
+        if plan.coverage == .notAllowed || plan.coverage == .failed {
             if allowed { await reschedule(&record, plan.reminder, now: now, allowed: true) }
             return
         }
-        guard allowed, plan.reminder.upcoming(at: now) != nil else { return }
+        guard allowed, plan.reminder.status(at: now) == .active else { return }
+        var plan = plan
+        if plan.reminder.quiet != nil, let old = plan.zone, old != SchedulePlanner.zone(at: now), plan.isLocal {
+            let zone = SchedulePlanner.zone(at: now)
+            if plan.requests.contains(where: { $0.followsClock == true }) {
+                // These were set with a clock change in mind, so only a journey moves them. That kept them out of the down time
+                // while Mnesa could not run. Now the reminder's own interval and end apply again.
+                if Self.offset(old, at: now) != Self.offset(zone, at: now) {
+                    await gateway.removePending(ids: plan.requests.map(\.id))
+                    return await reschedule(&record, plan.reminder, now: now, allowed: true)
+                }
+            } else {
+                // iOS already followed the phone's clock, so the reminder's own dates move along with it.
+                plan.reminder.nextDue += Double(Self.offset(old) - Self.offset(zone))
+            }
+            plan.zone = zone
+            record.current = plan
+        } else if plan.reminder.quiet != nil, plan.zone != SchedulePlanner.zone(at: now) {
+            await gateway.removePending(ids: plan.requests.map(\.id))
+            return await reschedule(&record, plan.reminder, now: now, allowed: true)
+        }
+        guard plan.reminder.upcoming(at: now) != nil else { return }
         let held = await fingerprints()
         let missing = plan.requests.filter { $0.isExpected(at: now) && held[$0.id] != $0.fingerprint }
         guard !missing.isEmpty else { return }
         let losesPhase = missing.contains { if case .every = $0.trigger { true } else { false } }
-        if !losesPhase, await register(missing), await holds(plan, now: now) { return }
+        if !losesPhase, await makeRoom(for: missing, except: record.id), await register(missing), await holds(plan, now: now) { return }
         await gateway.removePending(ids: plan.requests.map(\.id))
         await reschedule(&record, plan.reminder, now: now, allowed: true)
+    }
+
+    private static func offset(_ zone: String) -> Int { Int(zone.split(separator: " ").last ?? "") ?? 0 }
+    /// What the clock of that place shows at `date`, also when its clock changed since.
+    private static func offset(_ zone: String, at date: Date) -> Int {
+        TimeZone(identifier: String(zone.split(separator: " ").first ?? ""))?.secondsFromGMT(for: date) ?? offset(zone)
+    }
+
+    /// Other reminders give back what they were not promised, so iOS never holds too many. False when that is not enough.
+    private func makeRoom(for requests: [ScheduledRequest], except id: UUID) async -> Bool {
+        let new = Set(requests.map(\.id))
+        let missing = await gateway.pending().filter { !new.contains($0.id) }.count + new.count - SchedulePlanner.systemLimit
+        guard missing > 0 else { return true }
+        return await takeBack(missing, except: id) >= missing
     }
 
     /// Schedules again with nobody there to ask: exact timing first, and any limit is stored so the app can show it.
@@ -324,53 +426,121 @@ public actor ReminderEngine {
             switch planner.plan(reminder, now: now, slotsUsedByOthers: used) {
             case .ready(let ready): plan = ready
             case .needsChoice(let choice):
-                record.lastError = "Part of this schedule had to be set again."
+                // One that was agreed to needs no message.
+                if reminder.acceptsLimit != true { record.lastError = "Mnesa had to set this reminder again. Open it to see how far its alerts are scheduled." }
                 if let limited = choice.limited { plan = limited } else { record.lastError = EngineError.noRoom.message }
             }
-            let registered = await register(plan.requests)
+            var registered = await makeRoom(for: plan.requests, except: reminder.id)
+            if registered { registered = await register(plan.requests) }
             let isHeld = await holds(plan, now: now)
             if !registered || !isHeld {
                 await gateway.removePending(ids: plan.requests.map(\.id))
                 plan.requests = []
-                plan.coverage = .notAllowed
+                plan.coverage = .failed
                 record.lastError = EngineError.couldNotSchedule.message
             }
         }
         record.current = plan
     }
 
-    /// Hands free slots to reminders with limited coverage, always to the one that runs out first.
-    private func extendLimited() async {
+    // MARK: Sharing room
+
+    /// Deals out the requests nobody needs to limited reminders, always to the one that runs out first.
+    /// Half of the room becomes a promise. The other half is extra, and is given back when another reminder needs it.
+    private func shareRoom() async {
+        guard book.records.contains(where: { if case .limited = $0.current?.coverage { $0.unfinished == nil } else { false } }),
+              await gateway.isAllowed() else { return }
         let now = clock()
-        var free = planner.budget - planner.reserve - (await slotsUsed(except: nil, now: now))
-        var added: [UUID: [ScheduledRequest]] = [:]
-        while free > 0 {
-            let candidates = book.records.compactMap { record -> (Int, Date)? in
-                guard let plan = record.current, case .limited(let through) = plan.coverage,
-                      let index = book.records.firstIndex(where: { $0.id == record.id }) else { return nil }
-                return (index, through)
+        // With more room, one without an end can go on by itself after all.
+        for record in book.records {
+            guard let plan = record.current, case .limited = plan.coverage, plan.reminder.endsAt == nil else { continue }
+            var reminder = plan.reminder
+            reminder.revision += 1
+            let used = await slotsUsed(except: record.id, now: now)
+            if case .ready(let whole) = planner.plan(reminder, now: now, slotsUsedByOthers: used),
+               whole.requests.count <= max(SchedulePlanner.share(of: SchedulePlanner.usable - used), plan.needed(at: now).count) {
+                _ = try? await commit(whole, replacing: record)
             }
-            guard let (index, through) = candidates.min(by: { $0.1 < $1.1 }), var plan = book.records[index].current,
-                  let next = plan.reminder.occurrences(after: max(through, now), limit: 1).first else { break }
-            let number = (plan.requests.compactMap { Int($0.id.split(separator: ".").last ?? "") }.max() ?? -1) + 1
-            let request = ScheduledRequest(id: "\(ScheduledRequest.prefix)\(plan.reminder.id.uuidString).\(plan.reminder.revision).\(number)",
-                                           reminderID: plan.reminder.id, content: NotificationContent(plan.reminder), trigger: .once(next))
-            guard await register([request]) else { break }
-            plan.requests = plan.requests.filter { $0.isExpected(at: now) } + [request]
-            plan.coverage = plan.reminder.occurrences(after: next, limit: 1).isEmpty ? .complete : .limited(through: next)
-            book.records[index].current = plan
-            added[plan.reminder.id, default: []].append(request)
-            free -= 1
         }
-        // Coverage is promised only for what iOS really kept.
-        let held = await fingerprints()
-        for (id, requests) in added where requests.contains(where: { held[$0.id] == nil }) {
-            guard let index = book.records.firstIndex(where: { $0.id == id }), var plan = book.records[index].current else { continue }
-            plan.requests.removeAll { held[$0.id] == nil && $0.isExpected(at: now) }
-            let dates = plan.requests.compactMap { if case .once(let date) = $0.trigger { date } else { nil } }
-            plan.coverage = .limited(through: dates.max() ?? now)
-            book.records[index].current = plan
+
+        struct Share { var index: Int; var dates: [Date]; var promised: Int; var held = 0 }
+        var room = SchedulePlanner.usable - (await slotsUsed(except: nil, now: now)), shares: [Share] = []
+        for (index, record) in book.records.enumerated() {
+            guard let plan = record.current, case .limited(let through) = plan.coverage, plan.reminder.upcoming(at: now) != nil else { continue }
+            let needed = plan.needed(at: now).count
+            room += needed
+            let dates = plan.reminder.occurrences(after: now, limit: SchedulePlanner.usable)
+            shares.append(Share(index: index, dates: dates, promised: dates.filter { $0 <= through }.count))
         }
+        guard !shares.isEmpty else { return }
+        /// Raises one count at a time for whichever reminder would fall silent first.
+        func deal(_ count: WritableKeyPath<Share, Int>, upTo total: Int) {
+            while shares.reduce(0, { $0 + $1[keyPath: count] }) < total {
+                func end(_ share: Share) -> Date { share[keyPath: count] == 0 ? now : share.dates[share[keyPath: count] - 1] }
+                guard let next = shares.indices.filter({ shares[$0][keyPath: count] < shares[$0].dates.count }).min(by: { end(shares[$0]) < end(shares[$1]) }) else { return }
+                shares[next][keyPath: count] += 1
+            }
+        }
+        deal(\.promised, upTo: SchedulePlanner.share(of: room))
+        for index in shares.indices { shares[index].held = shares[index].promised }
+        deal(\.held, upTo: room)
+
+        var removed: [String] = [], added: [ScheduledRequest] = []
+        for share in shares {
+            var plan = book.records[share.index].current!
+            let wanted = Set(share.dates.prefix(share.held))
+            var number = (plan.requests.compactMap { Int($0.id.split(separator: ".").last ?? "") }.max() ?? -1) + 1
+            var kept: [Date: ScheduledRequest] = [:]
+            for request in plan.requests where request.isExpected(at: now) {
+                if case .once(let date) = request.trigger, wanted.contains(date), kept[date] == nil { kept[date] = request } else { removed.append(request.id) }
+            }
+            plan.requests = plan.requests.filter { $0.isArriving(at: now) } + share.dates.prefix(share.held).map { date in
+                if let request = kept[date] { return request }
+                defer { number += 1 }
+                let request = ScheduledRequest(id: "\(ScheduledRequest.prefix)\(plan.reminder.id.uuidString).\(plan.reminder.revision).\(number)",
+                                               reminderID: plan.reminder.id, content: NotificationContent(plan.reminder), trigger: .once(date), followsClock: planner.followsClock(plan.reminder, .once(date)))
+                added.append(request)
+                return request
+            }
+            if share.promised > 0 {
+                let isAll = plan.reminder.endsAt != nil && plan.reminder.remainingCount(at: now) == share.promised
+                plan.coverage = isAll ? .complete : .limited(through: share.dates[share.promised - 1])
+            }
+            plan.zone = plan.reminder.quiet == nil ? nil : SchedulePlanner.zone(at: now)
+            book.records[share.index].current = plan
+        }
+        guard !removed.isEmpty || !added.isEmpty else { return }
+        // Saved first: after a crash the next check adds what is missing and removes what nobody owns.
+        try? store.save(book)
+        await gateway.removePending(ids: removed)
+        _ = await register(added)
+
+        // Only what iOS really kept is promised.
+        let held = await fingerprints(), later = clock()
+        for share in shares {
+            var plan = book.records[share.index].current!
+            let isKept = plan.requests.map { !$0.isExpected(at: later) || held[$0.id] == $0.fingerprint }
+            guard let gap = isKept.firstIndex(of: false) else { continue }
+            await gateway.removePending(ids: plan.requests[gap...].map(\.id))
+            plan.requests = Array(plan.requests[..<gap])
+            let last = plan.requests.last.flatMap { if case .once(let date) = $0.trigger { date } else { nil } } ?? later
+            if case .limited(let through) = plan.coverage { plan.coverage = .limited(through: min(through, last)) } else { plan.coverage = .limited(through: last) }
+            book.records[share.index].current = plan
+        }
+    }
+
+    /// Removes up to `count` alerts that were never promised, the latest first. Returns how many.
+    private func takeBack(_ count: Int, except id: UUID) async -> Int {
+        let now = clock()
+        let extras = book.records.filter { $0.id != id }.flatMap { record in (record.current?.requests ?? []).filter { record.current!.isExtra($0) && $0.isExpected(at: now) } }
+        let given = Set(extras.sorted { $0.fireDate > $1.fireDate }.prefix(count).map(\.id))
+        guard !given.isEmpty else { return 0 }
+        var next = book
+        for index in next.records.indices { next.records[index].current?.requests.removeAll { given.contains($0.id) } }
+        guard (try? store.save(next)) != nil else { return 0 }
+        book = next
+        await gateway.removePending(ids: Array(given))
+        return given.count
     }
 
     /// Alerts nobody owns are removed only when the reminder file was read in full.
@@ -413,7 +583,15 @@ public actor ReminderEngine {
         let before = history, now = clock(), delivered = await gateway.delivered() + tapped
         for record in book.records {
             guard let plan = record.current, let last = record.lastChecked else { continue }
-            history.addRegistered(plan, after: last, through: now, delivered: delivered)
+            if plan.reminder.quiet != nil, plan.zone != SchedulePlanner.zone(at: now), plan.isLocal {
+                // Between a clock change and this check the dates cannot be told for sure, so only seen alerts count.
+                let ids = Set(plan.requests.map(\.id))
+                for alert in delivered where ids.contains(alert.requestID) && alert.date > last {
+                    history.add(HistoryEvent(plan.reminder, date: alert.date.wholeSecond, state: .observed))
+                }
+            } else {
+                history.addRegistered(plan, after: last, through: now, delivered: delivered)
+            }
         }
         if history != before { try? historyStore.save(history) }
     }
@@ -453,12 +631,22 @@ public actor ReminderEngine {
             .filter { held[$0.id] != nil && $0.isExpected(at: soon) }.map(\.id))
     }
 
-    /// The larger of what is promised and what iOS holds, so forgotten alerts count as well.
+    /// What other reminders cannot do without, and anything else iOS holds that is not theirs to give back.
     private func slotsUsed(except id: UUID?, now: Date) async -> Int {
-        let own = Set(book.records.filter { $0.id == id }.flatMap { [$0.current, $0.unfinished].compactMap { $0?.requests.map(\.id) }.flatMap { $0 } })
-        let held = await gateway.pending().filter { !own.contains($0.id) }.count
-        let promised = book.records.filter { $0.id != id }.reduce(0) { $0 + ($1.current?.requests.filter { $0.isExpected(at: now) }.count ?? 0) }
-        return max(held, promised)
+        let others = book.records.filter { $0.id != id }
+        let needed = others.reduce(0) { $0 + ($1.current?.needed(at: now).count ?? 0) }
+        let extras = Set(others.flatMap { record in (record.current?.requests ?? []).filter { record.current!.isExtra($0) }.map(\.id) })
+        let held = await gateway.pending().filter { !own(id).contains($0.id) && !extras.contains($0.id) }.count
+        return max(held, needed)
+    }
+
+    /// Everything iOS holds that does not belong to this reminder.
+    private func pendingOfOthers(_ id: UUID) async -> Int {
+        await gateway.pending().filter { !own(id).contains($0.id) }.count
+    }
+
+    private func own(_ id: UUID?) -> Set<String> {
+        Set(book.records.filter { $0.id == id }.flatMap { [$0.current, $0.unfinished].compactMap { $0?.requests.map(\.id) }.flatMap { $0 } })
     }
 
     /// An actor can start a second call while the first waits for iOS. This makes them take turns.

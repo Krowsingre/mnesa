@@ -21,6 +21,11 @@ final class ParityTests: XCTestCase {
 
     func editor(_ model: AppModel, _ index: Int?, _ change: (inout ReminderDraft) -> Void = { _ in }) {
         model.openEditor(index.map { model.reminders[$0].id })
+        if index == nil {
+            // The prototype starts at 30 minutes.
+            model.draft.intervalCount = 30
+            model.draft.intervalUnit = .minutes
+        }
         change(&model.draft)
     }
 
@@ -97,6 +102,18 @@ final class ParityTests: XCTestCase {
                 m.sheet = .choice(.toggle(paused.id), choice)
             },
             Scene(name: "schedule-failed") { [self] in editor($0, 2); $0.editorError = EngineError.couldNotSchedule.message },
+            Scene(name: "down-time-end", allSizes: true) { [self] in editor($0, nil) { $0.hasQuiet = true; $0.hasDuration = true; $0.durationCount = 36; $0.intervalCount = 1; $0.intervalUnit = .hours } },
+            Scene(name: "down-time-edit-end") { [self] in editor($0, 1) { $0.hasQuiet = true } },
+            Scene(name: "large-down-time-end", typeSize: .accessibility3) { [self] in editor($0, 1) { $0.hasQuiet = true } },
+            Scene(name: "start") { $0.openEditor(nil) },
+            Scene(name: "minutes") { $0.openEditor(nil); $0.draft.intervalCount = 5; $0.draft.intervalUnit = .minutes },
+            Scene(name: "extended") { m in
+                var long = Samples.all[0]
+                long.interval = Span(7, .minutes)
+                long.quiet = QuietHours(start: 1380, end: 420)
+                guard case .needsChoice(let choice) = SchedulePlanner().plan(long, now: Samples.now, slotsUsedByOthers: 3) else { return XCTFail("no choice") }
+                m.sheet = .choice(.toggle(long.id), choice)
+            },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
             Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },

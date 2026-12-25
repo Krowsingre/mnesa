@@ -80,6 +80,8 @@ public struct Reminder: Codable, Equatable, Identifiable, Sendable {
     public var alert: AlertStyle
     public var interval: Span
     public var duration: Span?
+    /// Nil when every alert is delivered.
+    public var quiet: QuietHours?
     /// When the current schedule started.
     public var activatedAt: Date
     /// The fixed end. An alert due exactly then is included.
@@ -89,6 +91,8 @@ public struct Reminder: Codable, Equatable, Identifiable, Sendable {
     public var isPaused: Bool
     /// Seconds left until the next alert, frozen while paused.
     public var pausedRemaining: Int?
+    /// The person agreed that Mnesa has to add alerts now and then. Forgotten when the timing changes.
+    public var acceptsLimit: Bool?
     /// Increases with every change, so results for an older schedule can be ignored.
     public var revision: Int
 
@@ -119,7 +123,7 @@ extension Reminder {
     /// The next alert that will really happen, or nil when paused, ended or finishing.
     public func upcoming(at now: Date) -> Date? {
         guard status(at: now) == .active else { return nil }
-        let due = due(after: now)
+        guard let due = allowed(from: due(after: now)) else { return nil }
         if let endsAt, due > endsAt { return nil }
         return due
     }
@@ -127,7 +131,14 @@ extension Reminder {
     /// Up to `limit` alerts after `now`, including one exactly at the end.
     public func occurrences(after now: Date, limit: Int) -> [Date] {
         guard limit > 0, let first = upcoming(at: now) else { return [] }
-        return (0..<min(limit, remainingCount(from: first))).map { first.addingTimeInterval(Double($0 * intervalSeconds)) }
+        guard quiet != nil else {
+            return (0..<min(limit, remainingCount(from: first))).map { first.addingTimeInterval(Double($0 * intervalSeconds)) }
+        }
+        var dates = [first]
+        while dates.count < limit, let next = allowed(from: dates.last!.addingTimeInterval(Double(intervalSeconds))), next <= endsAt ?? .distantFuture {
+            dates.append(next)
+        }
+        return dates
     }
 
     /// Alerts left in a finite schedule. Nil when there is no end.
@@ -139,7 +150,16 @@ extension Reminder {
 
     private func remainingCount(from first: Date) -> Int {
         guard let endsAt else { return .max }
-        return Int(endsAt.timeIntervalSince(first)) / intervalSeconds + 1
+        guard let quiet else { return Int(endsAt.timeIntervalSince(first)) / intervalSeconds + 1 }
+        // Counts one stretch between two quiet periods at a time.
+        var count = 0, next: Date? = first
+        while let date = next, date <= endsAt {
+            let stop = min(endsAt, quiet.nextStart(after: date).addingTimeInterval(-1))
+            let inStretch = max(0, Int(stop.timeIntervalSince(date))) / intervalSeconds + 1
+            count += inStretch
+            next = allowed(from: date.addingTimeInterval(Double(inStretch * intervalSeconds)))
+        }
+        return count
     }
 
     /// How far a delivery may be from its due date and still belong to it.
@@ -151,6 +171,6 @@ extension Reminder {
         let limit = min(now, endsAt ?? now)
         guard !isPaused, first <= limit else { return nil }
         let steps = (limit.timeIntervalSince(first) / Double(intervalSeconds)).rounded(.down)
-        return first.addingTimeInterval(steps * Double(intervalSeconds))
+        return allowed(before: first.addingTimeInterval(steps * Double(intervalSeconds)), after: earlier)
     }
 }

@@ -33,6 +33,8 @@ actor FakeNotifications: NotificationGateway {
     var deliveredAlerts: [DeliveredAlert] = []
     var addCount = 0
     var highest = 0
+    /// Where the phone was when a request that follows its clock was added.
+    var zones: [String: TimeZone] = [:]
     var failAfter: Int?
     var loseAfter: Int?
 
@@ -62,6 +64,7 @@ actor FakeNotifications: NotificationGateway {
         expire()
         requests.removeAll { $0.request.id == request.id }
         requests.append((request, clock.now))
+        zones[request.id] = QuietHours.phoneZone()
         highest = max(highest, requests.count)
         if requests.count > 64 { requests.removeFirst() }
     }
@@ -73,7 +76,15 @@ actor FakeNotifications: NotificationGateway {
     func removePending(ids: [String]) async { requests.removeAll { ids.contains($0.request.id) } }
     func removeDelivered(ids: [String]) async { deliveredAlerts.removeAll { ids.contains($0.requestID) } }
 
-    private func expire() { requests.removeAll { !$0.request.isExpected(at: clock.now) } }
+    func put(_ request: ScheduledRequest, _ added: Date) { requests.append((request, added)) }
+
+    private func expire() { requests.removeAll { if case .once = $0.request.trigger { date($0.request) <= clock.now } else { false } } }
+
+    private func date(_ request: ScheduledRequest) -> Date {
+        guard request.followsClock == true, let zone = zones[request.id] else { return request.fireDate }
+        let moved = request.fireDate.addingTimeInterval(Double(zone.secondsFromGMT(for: request.fireDate)))
+        return moved.addingTimeInterval(-Double(QuietHours.phoneZone().secondsFromGMT(for: request.fireDate)))
+    }
 
     /// Every date the held requests would fire on, worked out independently of the planner.
     func firings(through end: Date) -> [Date] {
@@ -81,13 +92,15 @@ actor FakeNotifications: NotificationGateway {
         var dates: [Date] = []
         for (request, added) in requests {
             switch request.trigger {
-            case .once(let date): if date <= end { dates.append(date) }
+            case .once: if date(request) <= end { dates.append(date(request)) }
             case .every(let seconds):
                 var date = added.wholeSecond.addingTimeInterval(Double(seconds))
                 while date <= end { if date > clock.now { dates.append(date) }; date += Double(seconds) }
             case .clock(let match):
                 var from = clock.now
-                while let date = ClockMatch.gmt.nextDate(after: from, matching: match.fields, matchingPolicy: .nextTime), date <= end {
+                var calendar = ClockMatch.gmt
+                if match.isLocal == true { calendar.timeZone = QuietHours.phoneZone() }
+                while let date = calendar.nextDate(after: from, matching: match.fields, matchingPolicy: .nextTime), date <= end {
                     dates.append(date)
                     from = date
                 }

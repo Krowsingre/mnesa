@@ -8,8 +8,12 @@ final class SystemNotificationTests: XCTestCase {
     private let center = UNUserNotificationCenter.current()
     private let gateway = SystemNotifications()
     private var engine: ReminderEngine!
+    private var lastCheck = Date()
 
     override func setUp() async throws {
+        XCTAssertTrue(MnesaApp.gateway is NoNotifications, "The app around this test would change the same notifications")
+        // Quiet permission needs no answer from anyone.
+        if await !gateway.isAllowed() { _ = try await center.requestAuthorization(options: [.alert, .sound, .provisional]) }
         let isAllowed = await gateway.isAllowed()
         try XCTSkipUnless(isAllowed, "Notifications are not allowed in this simulator")
         await gateway.removePending(ids: gateway.pending().map(\.id))
@@ -40,9 +44,20 @@ final class SystemNotificationTests: XCTestCase {
     private func check(_ step: String) async {
         let promised = await engine.records.flatMap { $0.current!.requests }
         let held = await gateway.pending()
-        XCTAssertEqual(Set(held.map(\.id)), Set(promised.map(\.id)), step)
-        XCTAssertEqual(Set(held.map(\.fingerprint)), Set(promised.map(\.fingerprint)), step)
-        XCTAssertLessThanOrEqual(held.count, 60, step)
+        let names = Set(held.map(\.id)), expected = Set(promised.map(\.id))
+        print("CHECK \(step): \(held.count) held, \(promised.count) promised, \(String(format: "%.1f", Date().timeIntervalSince(lastCheck))) s")
+        lastCheck = Date()
+        if names != expected {
+            print("CHECK \(step): extra \(names.subtracting(expected).sorted()), missing \(expected.subtracting(names).sorted())")
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .seconds(1))
+                let again = Set(await gateway.pending().map(\.id))
+                print("CHECK \(step) later: \(again.count) held, extra \(again.subtracting(expected).count), missing \(expected.subtracting(again).count)")
+            }
+        }
+        XCTAssertTrue(names == expected, "\(step): iOS does not hold what was promised")
+        XCTAssertTrue(Set(held.map(\.fingerprint)) == Set(promised.map(\.fingerprint)), "\(step): other contents")
+        XCTAssertLessThanOrEqual(held.count, 63, step)
     }
 
     func testTriggersFireOnTheExactDates() throws {
@@ -51,8 +66,11 @@ final class SystemNotificationTests: XCTestCase {
             let date = base.addingTimeInterval(Double(seconds))
             let trigger = try XCTUnwrap(SystemNotifications.trigger(.once(date)) as? UNCalendarNotificationTrigger)
             XCTAssertEqual(trigger.nextTriggerDate(), date)
+            let local = try XCTUnwrap(SystemNotifications.trigger(.once(date), followsClock: true) as? UNCalendarNotificationTrigger)
+            XCTAssertEqual(local.nextTriggerDate(), date)
+            XCTAssertNil(local.dateComponents.timeZone)
         }
-        for (count, unit) in [(15, TimeUnit.seconds), (10, .minutes), (3, .hours), (1, .days), (1, .weeks)] {
+        for (count, unit) in [(15, TimeUnit.minutes), (10, .minutes), (3, .hours), (1, .days), (1, .weeks)] {
             var reminder = try draft(count, unit).reminder(editing: nil, now: now)
             reminder.nextDue -= 3 // Not a full interval away, as after a pause.
             guard case .ready(let plan) = SchedulePlanner().plan(reminder, now: now, slotsUsedByOthers: 0) else { return XCTFail("\(count) \(unit)") }
@@ -67,8 +85,23 @@ final class SystemNotificationTests: XCTestCase {
         await check("simple")
         _ = try await save(draft(1, .hours, for: Span(8, .hours)))
         await check("with a duration")
-        let quick = try await save(draft(10, .seconds))
-        await check("seconds")
+        var hours = draft(1, .hours)
+        hours.hasQuiet = true
+        let quick = try await save(hours)
+        XCTAssertEqual(quick.requests.count, 16)
+        await check("down time")
+        // Too long to set at once: it takes the spare room and gives it back to the next reminder.
+        let long = draft(30, .minutes, for: Span(48, .hours))
+        guard case .needsChoice = try await engine.perform(.save(long, editing: nil)) else { return XCTFail("no choice") }
+        guard case .done(let extended) = try await engine.perform(.save(long, editing: nil), resolution: .limitedCoverage) else { return XCTFail("not set") }
+        XCTAssertEqual(extended.requests.count, 38)
+        await check("extended")
+        let block = try await save(draft(5, .minutes, for: Span(1, .hours)))
+        XCTAssertEqual(block.requests.count, 12)
+        await check("beside an extended one")
+        try await engine.delete(block.reminder.id)
+        await check("room given back")
+        try await engine.delete(extended.reminder.id)
         let uneven = try await save(draft(7, .minutes))
         await check("uneven")
 

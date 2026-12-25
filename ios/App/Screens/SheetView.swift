@@ -8,31 +8,39 @@ struct SheetView: View {
     var sheet: Sheet
     @State private var contentHeight: CGFloat = 0
     @State private var hasArrived = false
+    @State private var footerHeight: CGFloat = 0
+    @State private var hasKeyboard = false
 
     var body: some View {
         GeometryReader { geometry in
-            let height = min(contentHeight, geometry.size.height * 0.94)
+            let height = min(contentHeight + (isEditor ? footerHeight : 0), geometry.size.height * 0.94)
             ZStack(alignment: .bottom) {
                 Color.black.opacity(8 / 15)
                     .ignoresSafeArea()
-                    .onTapGesture { model.sheet = nil }
+                    // While typing, a tap outside only puts the keyboard away.
+                    .onTapGesture { if hasKeyboard { hideKeyboard() } else { model.sheet = nil } }
                     .accessibilityHidden(true)
-                ScrollViewReader { scroll in
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Capsule().fill(Color.white(48)).frame(width: 35, height: 4).padding(.bottom, 18).accessibilityHidden(true)
-                            content
+                VStack(spacing: 0) {
+                    ScrollViewReader { scroll in
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                Capsule().fill(Color.white(48)).frame(width: 35, height: 4).padding(.bottom, 18).accessibilityHidden(true)
+                                content
+                            }
+                            .padding(EdgeInsets(top: 10, leading: 20, bottom: isEditor ? 4 : 36, trailing: 20))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: hideKeyboard)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                         }
-                        .padding(EdgeInsets(top: 10, leading: 20, bottom: 36, trailing: 20))
-                        .frame(maxWidth: .infinity)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                        .scrollIndicators(.hidden)
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollDismissesKeyboard(.immediately)
+                        .onChange(of: model.editorError) { _, error in if error != nil { scroll.scrollTo("error") } }
                     }
-                    .scrollIndicators(.hidden)
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: model.editorError) { _, error in if error != nil { scroll.scrollTo("error") } }
+                    .id(identity)
+                    if isEditor { footer }
                 }
-                .id(identity)
                 .frame(height: height)
                 .background(Color.sheet)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular))
@@ -47,6 +55,42 @@ struct SheetView: View {
         }
         .ignoresSafeArea(.container)
         .onAppear { animated(.cssEaseOut(0.22)) { hasArrived = true } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in hasKeyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in hasKeyboard = false }
+    }
+
+    private var isEditor: Bool { if case .editor = sheet { true } else { false } }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// Preview and Save stay in reach. While typing they make room for the fields.
+    @ViewBuilder private var footer: some View {
+        Group {
+            if hasKeyboard {
+                Button(action: hideKeyboard) {
+                    HStack(spacing: 7) {
+                        Text("Hide keyboard").type(13)
+                        Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 15))
+                    }
+                    .foregroundStyle(Color.mint)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                    .padding(.horizontal, 20)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Hide keyboard")
+            } else {
+                HStack(spacing: 10) {
+                    WideButton(title: "Preview", glyph: .bell) { model.preview() }
+                    WideButton(title: "Save", kind: .primary) { model.save() }
+                }
+                .padding(EdgeInsets(top: 12, leading: 20, bottom: 34, trailing: 20))
+            }
+        }
+        .overlay(alignment: .top) { Color.white(10).frame(height: 1) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
     }
 
     /// Each sheet starts at the top, without a second entrance.
@@ -135,15 +179,19 @@ struct ChoiceView: View {
     var choice: ScheduleChoice
 
     var body: some View {
-        SheetHeader(title: "How should this continue?") {} trailing: {}
+        SheetHeader(title: choice.restart == nil ? "Extended reminder" : "How should this continue?") {} trailing: {}
         Message(text: explanation)
         if choice.restart != nil {
             WideButton(title: "Restart the interval now") { model.perform(change, resolution: .restartInterval) }.padding(.top, 17)
         }
         if choice.limited != nil {
-            WideButton(title: "Keep the exact next time") { model.perform(change, resolution: .limitedCoverage) }.padding(.top, choice.restart == nil ? 17 : 10)
+            WideButton(title: choice.restart == nil ? "Continue" : "Keep the exact next time") { model.perform(change, resolution: .limitedCoverage) }.padding(.top, choice.restart == nil ? 17 : 10)
         }
-        WideButton(title: "Cancel") { model.cancelChoice(change) }.padding(.top, 10)
+        if choice.restart == nil {
+            WideButton(title: "Adjust reminder") { model.adjust(change) }.padding(.top, 10)
+        } else {
+            WideButton(title: "Cancel") { model.cancelChoice(change) }.padding(.top, 10)
+        }
     }
 
     private var explanation: String {
@@ -152,10 +200,11 @@ struct ChoiceView: View {
         if let restart = choice.restart, let first = restart.reminder.upcoming(at: now) {
             parts.append("Your iPhone cannot keep both the exact next time and no end date. Restart the interval to continue with no end. The next alert is then at \(model.text.when(first, now: now)).")
         } else {
-            parts.append("Your iPhone cannot hold every alert for this schedule at once.")
+            guard let limited = choice.limited, case .limited(let through) = limited.coverage else { return "" }
+            return "Mnesa can schedule your alerts through \(model.text.when(through, now: now)). Opening Mnesa or tapping Okay on an alert lets it schedule more. If you do neither before then, the alerts can stop."
         }
         if let limited = choice.limited, case .limited(let through) = limited.coverage {
-            parts.append("If you keep the exact time, alerts stop after \(model.text.when(through, now: now)) unless you open Mnesa before then.")
+            parts.append("If you keep the exact time, alerts can stop after \(model.text.when(through, now: now)), unless you open Mnesa or tap Okay on an alert before then.")
         }
         return parts.joined(separator: " ")
     }

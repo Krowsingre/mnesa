@@ -64,7 +64,7 @@ struct Segments<Value: Hashable>: View {
 
 /// The wide tinted buttons at the bottom of sheets.
 struct WideButton: View {
-    enum Kind { case plain, danger }
+    enum Kind { case plain, primary, danger }
     var title: String
     var glyph: Glyph?
     var kind = Kind.plain
@@ -74,14 +74,29 @@ struct WideButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let glyph { Icon(glyph, 18) }
-                Text(title).type(15).multilineTextAlignment(.center)
+                Text(title).type(15, kind == .primary ? 600 : 400).multilineTextAlignment(.center)
             }
-            .foregroundStyle(kind == .plain ? Color.mint : .danger)
+            .foregroundStyle(color)
             .frame(maxWidth: .infinity, minHeight: 47)
-            .box(kind == .plain ? Color(hex: 0xB2E7D10E) : Color(hex: 0xFB8D860C), radius: 14)
+            .box(fill, radius: 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+    }
+
+    private var color: Color {
+        switch kind {
+        case .plain: .mint
+        case .primary: Color(hex: 0x18332B)
+        case .danger: .danger
+        }
+    }
+    private var fill: Color {
+        switch kind {
+        case .plain: Color(hex: 0xB2E7D10E)
+        case .primary: .mint
+        case .danger: Color(hex: 0xFB8D860C)
+        }
     }
 }
 
