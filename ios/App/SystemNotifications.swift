@@ -38,16 +38,21 @@ struct SystemNotifications: NotificationGateway {
         content.interruptionLevel = request.content.interruption == .passive ? .passive : .active
         content.categoryIdentifier = Self.category
         content.userInfo = [Self.fingerprintKey: request.fingerprint]
-        try await center.add(UNNotificationRequest(identifier: request.id, content: content, trigger: Self.trigger(request.trigger)))
+        try await center.add(UNNotificationRequest(identifier: request.id, content: content, trigger: Self.trigger(request.trigger, followsClock: request.followsClock == true)))
     }
 
-    static func trigger(_ trigger: RequestTrigger) -> UNNotificationTrigger {
+    static func trigger(_ trigger: RequestTrigger, followsClock: Bool = false) -> UNNotificationTrigger {
         switch trigger {
         case .every(let seconds):
             return UNTimeIntervalNotificationTrigger(timeInterval: Double(seconds), repeats: true)
         case .clock(let match):
             return UNCalendarNotificationTrigger(dateMatching: match.components, repeats: true)
         case .once(let date):
+            if followsClock {
+                let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                // In the hour that a clock change repeats, the clock alone does not tell which of the two is meant.
+                if Calendar(identifier: .gregorian).date(from: parts) == date { return UNCalendarNotificationTrigger(dateMatching: parts, repeats: false) }
+            }
             // Fixed to GMT, so a time zone change does not move it.
             var gmt = Calendar(identifier: .gregorian)
             gmt.timeZone = TimeZone(secondsFromGMT: 0)!

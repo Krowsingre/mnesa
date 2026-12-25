@@ -37,7 +37,8 @@ extension ScheduledRequest {
     public var fingerprint: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let parts = [try? encoder.encode(content), try? encoder.encode(trigger)]
+        var parts = [try? encoder.encode(content), try? encoder.encode(trigger)]
+        if followsClock == true { parts.append(Data("clock".utf8)) }
         return FileStore<Int>.checksum(parts.reduce(Data()) { $0 + ($1 ?? Data()) })
     }
 }

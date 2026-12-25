@@ -1,5 +1,5 @@
 name: Mnesa TestFlight
-# Bump ios/TESTFLIGHT to upload a new build.
+# Raise the number in ios/TESTFLIGHT to upload a new build. "check 3" instead of "3" signs the app and uploads nothing.
 on:
   push:
     branches: ["claude/**"]
@@ -30,14 +30,21 @@ jobs:
           set -o pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)" && xcodebuild -version
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # Not signed here: that would need a development certificate, and each new machine would have to replace the last one.
+          # The export below signs for the App Store with a certificate that Apple keeps.
           xcodebuild archive -project Mnesa.xcodeproj -scheme Mnesa -destination generic/platform=iOS -archivePath build/Mnesa.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${AUTH[@]}" | tail -n 60
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" | tail -n 60
+          DESTINATION=upload; if grep -q check TESTFLIGHT; then DESTINATION=export; fi
           plutil -create xml1 export.plist
           plutil -insert method -string app-store-connect export.plist
-          plutil -insert destination -string upload export.plist
+          plutil -insert destination -string "$DESTINATION" export.plist
           plutil -insert teamID -string "$TEAM" export.plist
           plutil -insert testFlightInternalTestingOnly -bool YES export.plist
           xcodebuild -exportArchive -archivePath build/Mnesa.xcarchive -exportOptionsPlist export.plist -exportPath build/export "${AUTH[@]}" | tail -n 60
+          if [ "$DESTINATION" = export ]; then
+            unzip -q build/export/*.ipa -d build/ipa && codesign -dvv build/ipa/Payload/Mnesa.app 2>&1 | grep -E "Identifier|Authority"
+            codesign -d --entitlements - build/ipa/Payload/Mnesa.app 2>/dev/null
+          fi
       - name: Remove key
         if: always()
         run: rm -f "$RUNNER_TEMP/key.p8"

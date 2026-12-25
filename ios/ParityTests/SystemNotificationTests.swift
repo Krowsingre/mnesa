@@ -66,6 +66,9 @@ final class SystemNotificationTests: XCTestCase {
             let date = base.addingTimeInterval(Double(seconds))
             let trigger = try XCTUnwrap(SystemNotifications.trigger(.once(date)) as? UNCalendarNotificationTrigger)
             XCTAssertEqual(trigger.nextTriggerDate(), date)
+            let local = try XCTUnwrap(SystemNotifications.trigger(.once(date), followsClock: true) as? UNCalendarNotificationTrigger)
+            XCTAssertEqual(local.nextTriggerDate(), date)
+            XCTAssertNil(local.dateComponents.timeZone)
         }
         for (count, unit) in [(15, TimeUnit.minutes), (10, .minutes), (3, .hours), (1, .days), (1, .weeks)] {
             var reminder = try draft(count, unit).reminder(editing: nil, now: now)

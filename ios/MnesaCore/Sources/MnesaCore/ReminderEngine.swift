@@ -333,7 +333,9 @@ public actor ReminderEngine {
         let allowed = await gateway.isAllowed()
         for record in book.records where record.isDeleting { await finishDeleting(record) }
         await updateHistory()
-        for var record in book.records {
+        // Read again each time: making room for one reminder can change the next.
+        for id in book.records.map(\.id) {
+            guard var record = book.records.first(where: { $0.id == id }) else { continue }
             let now = clock()
             if let target = record.unfinished {
                 await settle(&record, target, now: now, allowed: allowed)
@@ -372,9 +374,18 @@ public actor ReminderEngine {
         guard allowed, plan.reminder.status(at: now) == .active else { return }
         var plan = plan
         if plan.reminder.quiet != nil, let old = plan.zone, old != SchedulePlanner.zone(at: now), plan.isLocal {
-            // iOS already followed the phone's clock, so the reminder's own dates move along with it.
             let zone = SchedulePlanner.zone(at: now)
-            plan.reminder.nextDue += Double(Self.offset(old) - Self.offset(zone))
+            if plan.requests.contains(where: { $0.followsClock == true }) {
+                // These were set with a clock change in mind, so only a journey moves them. That kept them out of the down time
+                // while Mnesa could not run. Now the reminder's own interval and end apply again.
+                if Self.offset(old, at: now) != Self.offset(zone, at: now) {
+                    await gateway.removePending(ids: plan.requests.map(\.id))
+                    return await reschedule(&record, plan.reminder, now: now, allowed: true)
+                }
+            } else {
+                // iOS already followed the phone's clock, so the reminder's own dates move along with it.
+                plan.reminder.nextDue += Double(Self.offset(old) - Self.offset(zone))
+            }
             plan.zone = zone
             record.current = plan
         } else if plan.reminder.quiet != nil, plan.zone != SchedulePlanner.zone(at: now) {
@@ -386,12 +397,24 @@ public actor ReminderEngine {
         let missing = plan.requests.filter { $0.isExpected(at: now) && held[$0.id] != $0.fingerprint }
         guard !missing.isEmpty else { return }
         let losesPhase = missing.contains { if case .every = $0.trigger { true } else { false } }
-        if !losesPhase, await register(missing), await holds(plan, now: now) { return }
+        if !losesPhase, await makeRoom(for: missing, except: record.id), await register(missing), await holds(plan, now: now) { return }
         await gateway.removePending(ids: plan.requests.map(\.id))
         await reschedule(&record, plan.reminder, now: now, allowed: true)
     }
 
     private static func offset(_ zone: String) -> Int { Int(zone.split(separator: " ").last ?? "") ?? 0 }
+    /// What the clock of that place shows at `date`, also when its clock changed since.
+    private static func offset(_ zone: String, at date: Date) -> Int {
+        TimeZone(identifier: String(zone.split(separator: " ").first ?? ""))?.secondsFromGMT(for: date) ?? offset(zone)
+    }
+
+    /// Other reminders give back what they were not promised, so iOS never holds too many. False when that is not enough.
+    private func makeRoom(for requests: [ScheduledRequest], except id: UUID) async -> Bool {
+        let new = Set(requests.map(\.id))
+        let missing = await gateway.pending().filter { !new.contains($0.id) }.count + new.count - SchedulePlanner.systemLimit
+        guard missing > 0 else { return true }
+        return await takeBack(missing, except: id) >= missing
+    }
 
     /// Schedules again with nobody there to ask: exact timing first, and any limit is stored so the app can show it.
     private func reschedule(_ record: inout ReminderRecord, _ reminder: Reminder, now: Date, allowed: Bool) async {
@@ -407,7 +430,8 @@ public actor ReminderEngine {
                 if reminder.acceptsLimit != true { record.lastError = "Mnesa had to set this reminder again. Open it to see how far its alerts are scheduled." }
                 if let limited = choice.limited { plan = limited } else { record.lastError = EngineError.noRoom.message }
             }
-            let registered = await register(plan.requests)
+            var registered = await makeRoom(for: plan.requests, except: reminder.id)
+            if registered { registered = await register(plan.requests) }
             let isHeld = await holds(plan, now: now)
             if !registered || !isHeld {
                 await gateway.removePending(ids: plan.requests.map(\.id))
@@ -474,7 +498,7 @@ public actor ReminderEngine {
                 if let request = kept[date] { return request }
                 defer { number += 1 }
                 let request = ScheduledRequest(id: "\(ScheduledRequest.prefix)\(plan.reminder.id.uuidString).\(plan.reminder.revision).\(number)",
-                                               reminderID: plan.reminder.id, content: NotificationContent(plan.reminder), trigger: .once(date))
+                                               reminderID: plan.reminder.id, content: NotificationContent(plan.reminder), trigger: .once(date), followsClock: planner.followsClock(plan.reminder, .once(date)))
                 added.append(request)
                 return request
             }

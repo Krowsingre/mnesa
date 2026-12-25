@@ -56,6 +56,8 @@ public struct ScheduledRequest: Codable, Equatable, Identifiable, Sendable {
     public var reminderID: UUID
     public var content: NotificationContent
     public var trigger: RequestTrigger
+    /// A one-shot alert of a reminder with down time. It keeps its time on the phone's clock on a journey, so it cannot arrive in the down time.
+    public var followsClock: Bool?
 
     /// The reminder a request belongs to, from its ID alone.
     public static func reminderID(in id: String) -> UUID? {
@@ -108,7 +110,7 @@ public struct SchedulePlan: Codable, Equatable, Sendable {
     }
     /// Every request follows the phone's clock.
     var isLocal: Bool {
-        !requests.isEmpty && requests.allSatisfy { if case .clock(let match) = $0.trigger { match.isLocal == true } else { false } }
+        !requests.isEmpty && requests.allSatisfy { if case .clock(let match) = $0.trigger { match.isLocal == true } else { $0.followsClock == true } }
     }
 }
 
@@ -228,11 +230,16 @@ public struct SchedulePlanner: Sendable {
                             zone: reminder.quiet == nil ? nil : Self.zone(at: now))
     }
 
+    func followsClock(_ reminder: Reminder, _ trigger: RequestTrigger) -> Bool? {
+        if case .once = trigger, reminder.quiet != nil { true } else { nil }
+    }
+
     private func requests(_ reminder: Reminder, _ triggers: [RequestTrigger]) -> [ScheduledRequest] {
         let content = NotificationContent(reminder)
         return triggers.enumerated().map { index, trigger in
             ScheduledRequest(id: "\(ScheduledRequest.prefix)\(reminder.id.uuidString).\(reminder.revision).\(index)",
-                             reminderID: reminder.id, content: content, trigger: trigger)
+                             reminderID: reminder.id, content: content, trigger: trigger,
+                             followsClock: followsClock(reminder, trigger))
         }
     }
 }

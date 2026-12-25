@@ -25,7 +25,7 @@ iOS keeps 64 waiting notifications per app and silently drops the ones registere
 A request is a rule, so one repeating request can fire any number of times. `SchedulePlanner` takes the first method that is exact:
 
 1. No end, no down time: one repeating request, or a few repeating clock requests when the next alert is not a full interval away.
-2. No end, with down time, and the interval divides a day: one daily request on the phone's own clock for each time outside the down time. A clock change cannot move these into the down time. The reminder's own dates follow when Mnesa next runs.
+2. No end, with down time, and the interval divides a day: one daily request on the phone's own clock for each time outside the down time. A clock change cannot move these into the down time. The reminder's own dates follow when Mnesa next runs. Alerts set one by one for a reminder with down time also keep their time on the phone's clock on a journey. When Mnesa next runs, it sets them again with the exact interval and end.
 3. With an end: one request per alert, when all of them fit.
 4. Anything else is an extended reminder, and Mnesa asks first. The next alerts are set one by one, and `ReminderEngine.shareRoom` adds more each time Mnesa runs: when it is opened, when an alert is tapped, cleared or answered with Okay, Pause or Stop, and when iOS grants a background refresh. If none of these happens in time, the alerts stop until one does.
 

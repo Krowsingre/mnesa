@@ -572,4 +572,49 @@ final class EngineTests: XCTestCase {
             }
         }
     }
+
+    /// Alerts set one by one keep their time on the phone's clock while Mnesa is closed. When it runs again, the interval and the end are exact.
+    func testAJourneyNeverReachesTheDownTime() async throws {
+        defer { QuietHours.phoneZone = { .current } }
+        let home = TimeZone(identifier: "America/New_York")!
+        for away in ["America/Los_Angeles", "Europe/Paris"].map({ TimeZone(identifier: $0)! }) {
+            for length in [Span(2, .days), Span(6, .days)] {
+                QuietHours.phoneZone = { home }
+                let rig = await Rig()
+                var d = draft(1, .hours, for: length)
+                d.hasQuiet = true
+                let plan = try await rig.save(d, .limitedCoverage)
+                rig.clock.now += 3600 * 5 + 60
+                await rig.engine.reconcile()
+                QuietHours.phoneZone = { away }
+                let closed = await rig.phone.firings(through: .distantFuture)
+                XCTAssertFalse(closed.isEmpty)
+                XCTAssertTrue(closed.allSatisfy { d.quiet.period(around: $0) == nil }, away.identifier)
+                await rig.engine.reconcile()
+                let record = await rig.engine.records[0].current!, open = await rig.phone.firings(through: .distantFuture), held = await rig.ids()
+                XCTAssertEqual(open, record.reminder.occurrences(after: rig.clock.now, limit: open.count))
+                XCTAssertTrue(open.allSatisfy { d.quiet.period(around: $0) == nil })
+                XCTAssertEqual(record.reminder.nextDue, plan.reminder.nextDue)
+                XCTAssertEqual(record.reminder.endsAt, plan.reminder.endsAt)
+                XCTAssertEqual(held, Set(record.requests.map(\.id)))
+            }
+        }
+    }
+
+    /// Setting a reminder again without anyone asking also stays under the limit.
+    func testPermissionThatComesBackTakesNothingFromOthers() async throws {
+        let rig = await Rig()
+        let long = try await extended(rig)
+        await rig.phone.set(allowed: false)
+        var hourly = draft(1, .hours)
+        hourly.hasQuiet = true
+        try await rig.save(hourly)
+        await rig.phone.set(allowed: true)
+        await rig.engine.reconcile()
+        let highest = await rig.phone.highest, held = await rig.ids(), records = await rig.engine.records
+        XCTAssertLessThanOrEqual(highest, 64)
+        XCTAssertEqual(records[0].current?.coverage, long.coverage)
+        XCTAssertEqual(records[1].current?.coverage, .endless)
+        XCTAssertEqual(held, Set(records.flatMap { $0.current!.requests.map(\.id) }))
+    }
 }
