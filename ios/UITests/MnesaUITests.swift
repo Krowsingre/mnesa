@@ -101,17 +101,24 @@ final class MnesaUITests: XCTestCase {
         picture.name = "delivered"
         picture.lifetime = .keepAlways
         add(picture)
-        alert.tap()
-
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        // A banner can leave just before the tap. The next one comes a minute later.
+        for attempt in 1...3 {
+            XCTAssertTrue(alert.waitForExistence(timeout: 100))
+            alert.tap()
+            if app.wait(for: .runningForeground, timeout: 15) { break }
+            print("error: tap \(attempt) on the alert did not open Mnesa, waiting for the next alert")
+        }
+        XCTAssertEqual(app.state, .runningForeground)
         expect(card, contains: "Next:")
 
         // The buttons on the alert work without opening Mnesa.
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(alert.waitForNonExistence(timeout: 20))
-        XCTAssertTrue(alert.waitForExistence(timeout: 100))
-        alert.press(forDuration: 1.5)
-        XCTAssertTrue(springboard.buttons["Okay"].waitForExistence(timeout: 10))
+        for _ in 1...3 {
+            XCTAssertTrue(alert.waitForExistence(timeout: 100))
+            alert.press(forDuration: 1.5)
+            if springboard.buttons["Okay"].waitForExistence(timeout: 10) { break }
+        }
         XCTAssertTrue(springboard.buttons["Stop"].exists)
         let buttons = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         buttons.name = "alert buttons"
