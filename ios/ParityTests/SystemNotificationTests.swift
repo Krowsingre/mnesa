@@ -10,6 +10,8 @@ final class SystemNotificationTests: XCTestCase {
     private var engine: ReminderEngine!
 
     override func setUp() async throws {
+        // Quiet permission needs no answer from anyone.
+        if await !gateway.isAllowed() { _ = try await center.requestAuthorization(options: [.alert, .sound, .provisional]) }
         let isAllowed = await gateway.isAllowed()
         try XCTSkipUnless(isAllowed, "Notifications are not allowed in this simulator")
         await gateway.removePending(ids: gateway.pending().map(\.id))
@@ -40,8 +42,18 @@ final class SystemNotificationTests: XCTestCase {
     private func check(_ step: String) async {
         let promised = await engine.records.flatMap { $0.current!.requests }
         let held = await gateway.pending()
-        XCTAssertEqual(Set(held.map(\.id)), Set(promised.map(\.id)), step)
-        XCTAssertEqual(Set(held.map(\.fingerprint)), Set(promised.map(\.fingerprint)), step)
+        let names = Set(held.map(\.id)), expected = Set(promised.map(\.id))
+        print("CHECK \(step): \(held.count) held, \(promised.count) promised")
+        if names != expected {
+            print("CHECK \(step): extra \(names.subtracting(expected).sorted()), missing \(expected.subtracting(names).sorted())")
+            for _ in 0..<5 {
+                try? await Task.sleep(for: .seconds(1))
+                let again = Set(await gateway.pending().map(\.id))
+                print("CHECK \(step) later: \(again.count) held, extra \(again.subtracting(expected).count), missing \(expected.subtracting(again).count)")
+            }
+        }
+        XCTAssertTrue(names == expected, "\(step): iOS does not hold what was promised")
+        XCTAssertTrue(Set(held.map(\.fingerprint)) == Set(promised.map(\.fingerprint)), "\(step): other contents")
         XCTAssertLessThanOrEqual(held.count, 63, step)
     }
 

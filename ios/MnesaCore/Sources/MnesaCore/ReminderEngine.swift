@@ -387,7 +387,8 @@ public actor ReminderEngine {
             switch planner.plan(reminder, now: now, slotsUsedByOthers: used) {
             case .ready(let ready): plan = ready
             case .needsChoice(let choice):
-                record.lastError = "Part of this schedule had to be set again."
+                // One that was agreed to needs no message.
+                if reminder.acceptsLimit != true { record.lastError = "Mnesa had to set this reminder again. Open it to see how far its alerts are scheduled." }
                 if let limited = choice.limited { plan = limited } else { record.lastError = EngineError.noRoom.message }
             }
             let registered = await register(plan.requests)

@@ -18,7 +18,7 @@ jobs:
       matrix:
         image: [macos-26-intel]
         # Comparing with the prototype takes three more machines, so it runs only when the commit message asks for it.
-        task: ${{ fromJSON(contains(github.event.head_commit.message, '[compare]') && '["compare393", "compare375", "compare430", "use"]' || '["use"]') }}
+        task: ${{ fromJSON(contains(github.event.head_commit.message, '[compare]') && '["compare393", "compare375", "compare430", "use"]' || contains(github.event.head_commit.message, '[real]') && '["real"]' || '["use"]') }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     env: {TASK: "${{ matrix.task }}"}
@@ -67,12 +67,12 @@ jobs:
           grep -E 'error:|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
           exit $STATUS
       - name: Use the real Notification Center
-        if: always() && matrix.task == 'use'
+        if: always() && (matrix.task == 'use' || matrix.task == 'real')
         timeout-minutes: 6
         run: |
           STATUS=0
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/SystemNotificationTests -parallel-testing-enabled NO > real.log 2>&1 || STATUS=$?
-          grep -E "error:|Test Case.*(passed|failed|skipped)" real.log | cut -c1-900
+          grep -E "error:|CHECK|Test Case.*(passed|failed|skipped)" real.log | cut -c1-900
           if grep -q "Test Case.*skipped" real.log; then echo "Skipped tests prove nothing"; exit 1; fi
           exit $STATUS
       - name: Collect screenshots
