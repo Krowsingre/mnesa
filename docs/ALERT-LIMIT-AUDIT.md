@@ -1,6 +1,10 @@
 # Problem for audit: exact recurring alerts within the iPhone's notification limits
 
-Status: open. No solution has been chosen. Written 2026-12-25.
+Status: a direction was chosen on 2026-12-25, after two audits and [three experiments](../experiments/lab/RESULTS.md). The rest of this document is the problem as it was written up before that choice.
+
+- **Chosen:** a hybrid engine that picks the method itself, from version 0.3. Any interval in whole minutes, with or without an end or down time. A reminder that is too long to schedule at once is set only after the owner agrees, and is topped up whenever an alert is answered or Mnesa opens. How it works: [ios/README.md](../ios/README.md).
+- **Dropped:** the one-hour limit and the whole-hour rule of the unreleased first 0.3.
+- **Still a limit:** a long, frequent reminder with an end or down time falls silent if nobody answers an alert or opens Mnesa for long enough. No method on the iPhone alone was found that avoids this. Calendar could for some reminders, with drawbacks, and is not in 0.3.
 
 This document is for a reviewer who has not seen the discussion. It states what Mnesa has to do, what iOS allows and how well each limit is proven, every approach considered so far, and what is still unsolved. It does not recommend an answer.
 
@@ -163,7 +167,7 @@ A proposed solution should state, for every row in "What this means for real rem
 ## State of the code
 
 - Version 0.2 is on `main` and on TestFlight. It uses methods A, B (up to 12 slots) and C, and asks the question in row 1.
-- Rows 3, 5, 6 and 9 are built on the branch `claude/project-thread-xfh9p8` as version 0.3. It has not been released. The rules for reminders under an hour are undecided and may be removed.
+- Rows 3, 5, 6 and 9 were built on a branch as a first version 0.3, which was never released. The hybrid engine replaced it.
 - The scheduling rules are in `ios/MnesaCore/Sources/MnesaCore/SchedulePlanner.swift`. `ReminderEngine.swift` beside it registers alerts, checks what iOS holds and restores the old schedule if a change fails.
 - The limit tests are in `experiments/stage0`.
 - Three other changes are wanted whatever is decided here: hiding the keyboard at any time in the editor, Preview and Save side by side at the bottom, and down time for hourly reminders.
