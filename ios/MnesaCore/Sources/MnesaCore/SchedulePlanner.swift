@@ -80,7 +80,7 @@ public struct SchedulePlan: Codable, Equatable, Sendable {
     public var reminder: Reminder
     public var requests: [ScheduledRequest]
     public var coverage: Coverage
-    /// The phone's time zone and its distance from GMT when skipped hours were worked out. Nil without skipped hours.
+    /// The phone's time zone and its distance from GMT when down time were worked out. Nil without down time.
     public var zone: String?
 }
 
@@ -136,7 +136,7 @@ public struct SchedulePlanner: Sendable {
         }
     }
 
-    /// Skipped hours follow the phone's clock, so a schedule made for another zone or before a clock change is out of date.
+    /// Down time follows the phone's clock, so a schedule made for another zone or before a clock change is out of date.
     static func zone(at now: Date) -> String {
         let zone = QuietHours.phoneZone()
         return "\(zone.identifier) \(zone.secondsFromGMT(for: now))"
@@ -158,7 +158,7 @@ public struct SchedulePlanner: Sendable {
             return .needsChoice(ScheduleChoice(restart: nil, limited: limited(reminder, now: now, free: free)))
         }
         if let plan = endless(reminder, next: next, now: now, free: free) { return .ready(plan) }
-        // With skipped hours, starting again changes nothing. Otherwise a fresh interval may fit where the exact next time does not.
+        // With down time, starting again changes nothing. Otherwise a fresh interval may fit where the exact next time does not.
         var restarted = reminder
         restarted.restartInterval(now: now)
         return .needsChoice(ScheduleChoice(
@@ -168,7 +168,7 @@ public struct SchedulePlanner: Sendable {
 
     private func endless(_ reminder: Reminder, next: Date, now: Date, free: Int) -> SchedulePlan? {
         let seconds = reminder.intervalSeconds
-        // Whole days always land on the same time, so skipped hours do not touch them.
+        // Whole days always land on the same time, so down time do not touch them.
         if reminder.quiet != nil, seconds % 86_400 != 0 { return endlessWithQuietHours(reminder, next: next, now: now, free: free) }
         var triggers: [RequestTrigger]?
         if seconds >= 60, next == now.wholeSecond.addingTimeInterval(Double(seconds)) {

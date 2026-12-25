@@ -71,7 +71,7 @@ final class SystemNotificationTests: XCTestCase {
         hours.hasQuiet = true
         let quick = try await save(hours)
         XCTAssertEqual(quick.requests.count, 16)
-        await check("skipped hours")
+        await check("down time")
         let long = try await save(draft(30, .minutes, for: Span(36, .hours)))
         XCTAssertEqual(long.requests.count, 1)
         await check("long, with an end")

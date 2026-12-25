@@ -97,9 +97,10 @@ final class ParityTests: XCTestCase {
                 m.sheet = .choice(.toggle(paused.id), choice)
             },
             Scene(name: "schedule-failed") { [self] in editor($0, 2); $0.editorError = EngineError.couldNotSchedule.message },
-            Scene(name: "exceptions-end", allSizes: true) { [self] in editor($0, nil) { $0.hasQuiet = true; $0.hasDuration = true; $0.durationCount = 36; $0.intervalCount = 1; $0.intervalUnit = .hours } },
-            Scene(name: "exceptions-edit-end") { [self] in editor($0, 2) { $0.hasQuiet = true } },
-            Scene(name: "large-exceptions-end", typeSize: .accessibility3) { [self] in editor($0, 2) { $0.hasQuiet = true } },
+            Scene(name: "down-time-end", allSizes: true) { [self] in editor($0, nil) { $0.hasQuiet = true; $0.hasDuration = true; $0.durationCount = 36; $0.intervalCount = 1; $0.intervalUnit = .hours } },
+            Scene(name: "down-time-edit-end") { [self] in editor($0, 1) { $0.hasQuiet = true } },
+            Scene(name: "large-down-time-end", typeSize: .accessibility3) { [self] in editor($0, 1) { $0.hasQuiet = true } },
+            Scene(name: "down-time-minutes-end") { [self] in editor($0, nil) { $0.hasQuiet = true } },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
             Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },

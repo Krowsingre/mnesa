@@ -89,7 +89,7 @@ public struct ReminderText: Sendable {
                 reminder.isPaused = false
                 date = reminder.upcoming(at: now) ?? date
                 if length != nil { total = reminder.remainingCount(at: now) ?? total }
-            } catch { return (error as? ReminderDraft.Problem)?.message ?? "" }
+            } catch { return "Check the down time below." }
         }
         var first = "First alert at \(when(date, now: now))."
         if status == .paused { first = "Stays paused. The first alert comes one interval after you resume." }
@@ -101,10 +101,14 @@ public struct ReminderText: Sendable {
     /// iOS cannot end a repeating alert by itself.
     public static let stopHint = "Open Mnesa once before the end, so it stops on time."
 
-    /// The line under the exceptions control.
-    public func quietHint(_ draft: ReminderDraft) -> String {
+    /// The line under the down time control.
+    public func quietHint(_ draft: ReminderDraft, editing old: Reminder?, now: Date) -> String {
         guard draft.hasQuiet else { return "Alerts can arrive at any time of day." }
-        if draft.quiet.start == draft.quiet.end { return ReminderDraft.Problem.emptyQuiet.message }
+        var named = draft
+        named.title = "-"
+        do { _ = try named.reminder(editing: old, now: now) } catch let problem as ReminderDraft.Problem {
+            if [.emptyQuiet, .alwaysQuiet, .quietInterval].contains(problem) { return problem.message }
+        } catch {}
         return "No alerts from \(time(minute: draft.quiet.start)) to \(time(minute: draft.quiet.end)), every day." + (draft.hasDuration ? " The duration keeps running." : "")
     }
 

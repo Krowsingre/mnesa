@@ -134,10 +134,9 @@ final class QuietHoursTests: XCTestCase {
         for start in [Date(timeIntervalSince1970: 1_804_800_000), Date(timeIntervalSince1970: 1_825_300_000)] { // Before 14 March and 7 November 2027.
             for quiet in [QuietHours(start: 1380, end: 420), QuietHours(start: 60, end: 200), QuietHours(start: 0, end: 1439)] {
                 for (count, unit) in [(7, .minutes), (60, .minutes), (5, .hours)] as [(Int, TimeUnit)] {
-                    var d = draft(count, unit, for: Span(12, .days))
-                    d.hasQuiet = true
-                    d.quiet = quiet
-                    guard let r = try? d.reminder(editing: nil, now: start) else { continue }
+                    var r = try draft(count, unit, for: Span(12, .days)).reminder(editing: nil, now: start)
+                    r.quiet = quiet
+                    guard r.upcoming(at: start) != nil else { continue }
                     var expected: [Date] = [], date = r.nextDue
                     while date <= r.endsAt! {
                         let c = local.dateComponents([.hour, .minute], from: date), minute = c.hour! * 60 + c.minute!
@@ -159,8 +158,16 @@ final class QuietHoursTests: XCTestCase {
         var gmt = Calendar(identifier: .gregorian)
         gmt.timeZone = TimeZone(secondsFromGMT: 0)!
         let text = ReminderText(uses24Hour: false, calendar: gmt)
-        XCTAssertEqual(text.quietHint(d), "No alerts from 11:00 PM to 7:00 AM, every day. The duration keeps running.")
+        XCTAssertEqual(text.quietHint(d, editing: nil, now: nine), "No alerts from 11:00 PM to 7:00 AM, every day. The duration keeps running.")
         XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "First alert at 10:00 AM. Ends Tomorrow · 9:00 PM. 28 total alerts.")
+        d.intervalUnit = .minutes
+        XCTAssertEqual(text.quietHint(d, editing: nil, now: nine), "With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours.")
+        for hours in 1...24 {
+            d.intervalCount = hours
+            d.intervalUnit = .hours
+            XCTAssertEqual((try? d.reminder(editing: nil, now: nine)) != nil, [1, 2, 3, 4, 6, 8, 12, 24].contains(hours), "\(hours)")
+        }
+        d.intervalCount = 1
         d.intervalUnit = .seconds
         XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "The shortest interval is 1 minute.")
     }

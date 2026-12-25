@@ -72,8 +72,8 @@ struct EditorView: View {
         }
         Hint(scheduleHint).padding(.top, model.draft.hasDuration ? 9 : 10)
 
-        FieldLabel("Exceptions").padding(.top, 20)
-        Segments(options: [(false, "None"), (true, "Skip hours")], selected: model.draft.hasQuiet) { model.draft.hasQuiet = $0 }
+        FieldLabel("Down time").padding(.top, 20)
+        Segments(options: [(false, "None"), (true, "Every day")], selected: model.draft.hasQuiet) { model.draft.hasQuiet = $0 }
         if model.draft.hasQuiet {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 9) { quietTimes }
@@ -81,7 +81,7 @@ struct EditorView: View {
             }
             .padding(.top, 10)
         }
-        Hint(model.text.quietHint(model.draft)).padding(.top, model.draft.hasQuiet ? 9 : 10)
+        Hint(model.text.quietHint(model.draft, editing: editing, now: model.clock())).padding(.top, model.draft.hasQuiet ? 9 : 10)
 
         FieldLabel("Alert style").padding(.top, 20)
         Segments(options: AlertStyle.allCases.map { ($0, $0.title) }, selected: model.draft.alert) { model.draft.alert = $0 }

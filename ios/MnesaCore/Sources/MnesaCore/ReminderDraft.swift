@@ -41,15 +41,16 @@ public struct ReminderDraft: Equatable, Sendable {
     }
 
     public enum Problem: Error, Equatable, Sendable {
-        case missingTitle, invalidInterval, invalidDuration, emptyQuiet, alwaysQuiet
+        case missingTitle, invalidInterval, invalidDuration, emptyQuiet, alwaysQuiet, quietInterval
 
         public var message: String {
             switch self {
             case .missingTitle: "Enter a reminder title."
             case .invalidInterval: "Choose a whole-number interval from 1 minute up to 10 years."
             case .invalidDuration: "Choose a duration at least as long as the interval, up to 10 years."
-            case .emptyQuiet: "Choose two different times to skip between."
-            case .alwaysQuiet: "Every alert would fall in the skipped hours."
+            case .emptyQuiet: "Choose two different times for the down time."
+            case .alwaysQuiet: "Every alert would fall in the down time."
+            case .quietInterval: "With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours."
             }
         }
     }
@@ -71,7 +72,11 @@ public struct ReminderDraft: Equatable, Sendable {
         if hasDuration {
             guard let length = duration?.validSeconds, length >= seconds else { throw Problem.invalidDuration }
         }
-        if hasQuiet, quiet.start == quiet.end { throw Problem.emptyQuiet }
+        if hasQuiet {
+            // Each time of day needs its own daily request. Whole hours that divide a day need few enough to always fit.
+            guard seconds % 3600 == 0, 86_400 % seconds == 0 else { throw Problem.quietInterval }
+            if quiet.start == quiet.end { throw Problem.emptyQuiet }
+        }
     }
 
     /// The reminder to save. Pass `restart` to begin a new interval even when only the content changed.
@@ -106,7 +111,7 @@ public struct ReminderDraft: Equatable, Sendable {
         if result.quiet != nil, newTiming || result.quiet != old?.quiet {
             var running = result
             running.isPaused = false
-            // A daily alert can stay inside the skipped hours for months, until the clocks change.
+            // A daily alert can stay inside the down time for months, until the clocks change.
             guard let next = running.upcoming(at: now), next.timeIntervalSince(running.due(after: now)) < 14 * 86_400 else { throw Problem.alwaysQuiet }
         }
         return result

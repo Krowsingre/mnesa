@@ -20,9 +20,9 @@ final class MnesaUITests: XCTestCase {
     func testCreateEditPauseRelaunchAndDelete() {
         app.buttons["New reminder"].tap()
         screenshot("editor")
-        app.buttons["Skip hours"].tap()
-        XCTAssertTrue(app.staticTexts["No alerts from 11:00 PM to 7:00 AM, every day."].waitForExistence(timeout: 10))
-        screenshot("exceptions")
+        app.buttons["Every day"].tap()
+        XCTAssertTrue(app.staticTexts["With down time, choose an interval of 1, 2, 3, 4, 6, 8, 12 or 24 hours."].waitForExistence(timeout: 10))
+        screenshot("down time")
         app.buttons["None"].tap()
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Enter a reminder title."].waitForExistence(timeout: 10))

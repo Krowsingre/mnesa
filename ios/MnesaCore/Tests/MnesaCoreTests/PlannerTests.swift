@@ -48,7 +48,7 @@ final class PlannerTests: XCTestCase {
     }
 
     func testQuietHoursWithoutAnEnd() throws {
-        for (minutes, slots) in [(60, 16), (30, 32), (20, 48), (120, 8)] {
+        for (minutes, slots) in [(60, 16), (120, 8), (180, 5), (240, 4), (360, 3), (480, 2), (720, 2), (1440, 1)] {
             var d = draft(minutes, .minutes)
             d.hasQuiet = true
             guard case .ready(let plan) = planner.plan(try d.reminder(editing: nil, now: nine), now: nine, slotsUsedByOthers: 0) else { XCTFail("\(minutes)"); continue }
@@ -84,10 +84,10 @@ final class PlannerTests: XCTestCase {
                     for offset in [0.7, 44_321.2, 552_000] {
                         let clock = TestClock(), phone = FakeNotifications(clock)
                         clock.now = nine.addingTimeInterval(offset)
-                        var d = draft(count, unit, for: length)
-                        d.hasQuiet = quiet != nil
-                        if let quiet { d.quiet = quiet }
-                        guard let r = try? d.reminder(editing: nil, now: clock.now) else { continue }
+                        let d = draft(count, unit, for: length)
+                        guard var r = try? d.reminder(editing: nil, now: clock.now) else { continue }
+                        r.quiet = quiet
+                        guard r.upcoming(at: clock.now) != nil else { continue }
                         let plan: SchedulePlan
                         switch planner.plan(r, now: clock.now, slotsUsedByOthers: 5) {
                         case .ready(let ready): plan = ready
