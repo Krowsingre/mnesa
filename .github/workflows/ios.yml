@@ -65,7 +65,32 @@ jobs:
             STATUS=0; run || STATUS=$?
           fi
           grep -E 'error:|CHECK|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
+          # The machine could not take a picture in time. That says nothing about the app, so only that test runs again.
+          FAILED=$(grep -oE "Test Case '-\[MnesaUITests\.MnesaUITests [A-Za-z]+\]' failed" ui.log | grep -oE "test[A-Za-z]+" | sort -u)
+          if [ "$(echo "$FAILED" | wc -w)" -eq 1 ] && grep -q "$FAILED.*Timed out while requesting screenshot" ui.log; then
+            echo "Running $FAILED again"; STATUS=0
+            xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests/MnesaUITests/$FAILED -parallel-testing-enabled NO > again.log 2>&1 || STATUS=$?
+            grep -E 'error:|CHECK|Test Case.*(passed|failed)' again.log | cut -c1-900
+          fi
           exit $STATUS
+      - name: Look for crashes
+        if: always() && matrix.task == 'use'
+        run: |
+          sleep 5
+          FOUND=0
+          for f in ~/Library/Logs/DiagnosticReports/Mnesa-*.ips; do
+            [ -e "$f" ] || continue
+            FOUND=1; echo "CRASH $f"
+            python3 - "$f" <<'EOF'
+          import json, sys
+          d = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(d.get("captureTime"), d.get("exception"), d.get("termination"), d.get("asi"))
+          images = d.get("usedImages", [])
+          for frame in d.get("lastExceptionBacktrace", []) + d["threads"][d.get("faultingThread", 0)]["frames"][:25]:
+              print("  ", images[frame["imageIndex"]].get("name"), frame.get("symbol"))
+          EOF
+          done
+          exit $FOUND
       - name: Use the real Notification Center
         if: always() && (matrix.task == 'use' || matrix.task == 'real')
         timeout-minutes: 6

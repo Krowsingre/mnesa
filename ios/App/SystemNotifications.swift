@@ -93,6 +93,7 @@ struct SystemNotifications: NotificationGateway {
 }
 
 /// Hears about alerts that arrive while Mnesa is open and about alerts that are tapped or cleared.
+/// The completion handlers must be called on the main thread. The `async` forms of these methods do not promise that, and UIKit stops the app.
 final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     private let engine: ReminderEngine
     private let respond: @MainActor (SystemNotifications.Action?, UUID?) async -> Void
@@ -101,15 +102,23 @@ final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecke
         self.respond = respond
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // Mnesa shows its own banner on time. Behind Control Center or a call it cannot, so iOS does.
-        guard await UIApplication.shared.applicationState == .active else { return [.banner, .list, .sound] }
-        return notification.request.content.sound == nil ? [] : .sound
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let hasSound = notification.request.content.sound != nil
+        Task { @MainActor in
+            // Mnesa shows its own banner on time. Behind Control Center or a call it cannot, so iOS does.
+            if UIApplication.shared.applicationState == .active { completionHandler(hasSound ? .sound : []) } else { completionHandler([.banner, .list, .sound]) }
+        }
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let id = response.notification.request.identifier
-        await engine.confirm(DeliveredAlert(requestID: id, date: response.notification.date))
-        await respond(.init(rawValue: response.actionIdentifier), ScheduledRequest.reminderID(in: id))
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let alert = DeliveredAlert(requestID: response.notification.request.identifier, date: response.notification.date)
+        let action = SystemNotifications.Action(rawValue: response.actionIdentifier)
+        Task { @MainActor in
+            await engine.confirm(alert)
+            await respond(action, ScheduledRequest.reminderID(in: alert.requestID))
+            completionHandler()
+        }
     }
 }
