@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [macos-15]
+        image: [macos-26-intel]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     defaults:
