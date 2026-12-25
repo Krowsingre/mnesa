@@ -5,20 +5,24 @@ import UserNotifications
 /// A throwaway app that measures what iOS lets an app do between alerts. It is not Mnesa.
 @main struct LabApp: App {
     @UIApplicationDelegateAdaptor(Delegate.self) private var delegate
-    @State private var text = ""
+    @Environment(\.scenePhase) private var phase
     @State private var status = "idle"
 
     var body: some Scene {
         WindowGroup {
             VStack {
                 Text(status).accessibilityIdentifier("status")
-                Button("Show log") { text = Log.read(); status = "log" }
-                ScrollView { Text(text).font(.caption2).accessibilityIdentifier("log") }
             }
             .task {
                 let arguments = ProcessInfo.processInfo.arguments
                 if arguments.contains("-alerts") { await Alerts.start(); status = "alerts set" }
                 if arguments.contains("-calendar") { await CalendarProbe.run(); status = "calendar done" }
+            }
+            // Ends the app the way iOS does when it needs the memory: the process is simply gone.
+            .onChange(of: phase) {
+                guard phase == .background, ProcessInfo.processInfo.arguments.contains("-quit") else { return }
+                Log.add(["event": "process ends"])
+                exit(0)
             }
         }
     }
@@ -32,7 +36,6 @@ enum Log {
         let line = try! JSONSerialization.data(withJSONObject: entry, options: .sortedKeys) + Data("\n".utf8)
         if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(line); try? handle.close() } else { try? line.write(to: url) }
     }
-    static func read() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
 }
 
 final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -48,6 +51,7 @@ final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterD
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let state = await UIApplication.shared.applicationState.rawValue
+        Log.add(["event": "response begins", "action": response.actionIdentifier, "state": state])
         let before = await center.pendingNotificationRequests().count
         await Alerts.refill()
         let after = await center.pendingNotificationRequests().count
@@ -102,12 +106,13 @@ enum CalendarProbe {
         let store = EKEventStore()
         let allowed = (try? await store.requestFullAccessToEvents()) ?? false
         Log.add(["event": "calendar access", "allowed": allowed, "sources": store.sources.map { "\($0.title):\($0.sourceType.rawValue)" }])
-        guard allowed, let source = store.sources.first(where: { $0.sourceType == .local }) ?? store.defaultCalendarForNewEvents?.source ?? store.sources.first else { return }
+        guard allowed, let found = store.sources.first(where: { $0.sourceType == .local }) ?? store.defaultCalendarForNewEvents?.source ?? store.sources.first else { return }
+        let source = found.sourceIdentifier
 
         func calendar(_ title: String) throws -> EKCalendar {
             let calendar = EKCalendar(for: .event, eventStore: store)
             calendar.title = title
-            calendar.source = source
+            calendar.source = store.sources.first { $0.sourceIdentifier == source } ?? store.defaultCalendarForNewEvents?.source
             try store.saveCalendar(calendar, commit: true)
             return calendar
         }
@@ -150,9 +155,8 @@ enum CalendarProbe {
             try store.removeCalendar(target, commit: true)
             return result
         }
-        for (name, frequency, count, step) in [("daily, 16 alarms", EKRecurrenceFrequency.daily, 16, 3600.0), ("daily, 960 alarms", .daily, 960, 60),
-                                               ("weekly, 960 alarms", .weekly, 960, 420)] {
-            measure("one event: " + name) {
+        for (count, step, repeats) in [(1, 3600.0, true), (2, 3600, true), (3, 3600, true), (16, 3600, true), (16, 3600, false), (960, 60, true)] {
+            measure("one event, \(count) alarms, repeats \(repeats)") {
                 let target = try calendar("Lab alarms")
                 defer { try? store.removeCalendar(target, commit: true) }
                 let event = EKEvent(eventStore: store)
@@ -161,17 +165,21 @@ enum CalendarProbe {
                 event.startDate = phone.date(bySettingHour: 7, minute: 0, second: 0, of: day)!
                 event.endDate = event.startDate.addingTimeInterval(60)
                 for index in 0..<count { event.addAlarm(EKAlarm(relativeOffset: Double(index) * step)) }
-                event.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: frequency, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 30)))
+                if repeats { event.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 30))) }
+                let before = event.alarms?.count ?? 0
                 try store.save(event, span: .futureEvents, commit: true)
-                let fresh = EKEventStore().event(withIdentifier: event.eventIdentifier)
-                let offsets = (fresh?.alarms ?? []).map(\.relativeOffset).sorted()
-                return ["kept": offsets.count, "last": offsets.last ?? -1, "wanted": count]
+                let after = event.alarms?.count ?? 0
+                // Read again from the calendar itself, not from the object that was just saved.
+                store.reset()
+                let read = store.events(matching: store.predicateForEvents(withStart: day, end: day.addingTimeInterval(2 * 86_400), calendars: store.calendars(for: .event).filter { $0.title == "Lab alarms" }))
+                return ["set": before, "afterSave": after, "events": read.count, "kept": read.map { $0.alarms?.count ?? 0 },
+                        "last": read.first?.alarms?.map(\.relativeOffset).max() ?? -1]
             }
         }
         measure("delivery") {
             for calendar in store.calendars(for: .event) where calendar.title.hasPrefix("Lab") { try? store.removeCalendar(calendar, commit: true) }
             let target = try calendar("Lab delivery")
-            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 60)
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 180)
             // Three series a minute apart, and one event whose three alarms are a minute apart.
             for index in 0..<3 {
                 let event = EKEvent(eventStore: store)

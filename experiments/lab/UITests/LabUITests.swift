@@ -13,68 +13,62 @@ final class LabUITests: XCTestCase {
         add(picture)
     }
 
-    private func startAlerts() {
-        app.launchArguments = ["-alerts"]
+    /// The app writes what happens to its own log, which the workflow prints. Nothing here opens the app again,
+    /// because that would hide whether iOS had started it.
+    private func startAlerts(quit: Bool = false) {
+        app.launchArguments = quit ? ["-alerts", "-quit"] : ["-alerts"]
         app.launch()
         let allow = springboard.buttons["Allow"]
         if allow.waitForExistence(timeout: 20) { allow.tap() }
         let set = app.staticTexts["alerts set"]
         XCTAssertTrue(set.waitForExistence(timeout: 60))
-        app.launchArguments = []
-    }
-
-    /// Prints the log without setting anything.
-    private func printLog(_ name: String) {
-        app.launchArguments = []
-        app.activate()
-        app.buttons["Show log"].tap()
-        XCTAssertTrue(app.staticTexts["log"].waitForExistence(timeout: 20))
-        print("LAB \(name) log:\n\(app.staticTexts["log"].label)\nLAB end")
     }
 
     private var alert: XCUIElement {
         springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lab alert'")).firstMatch
     }
 
-    private func act(_ button: String, terminated: Bool) {
-        startAlerts()
-        if terminated { app.terminate() } else { XCUIDevice.shared.press(.home) }
-        XCTAssertTrue(alert.waitForExistence(timeout: 40), springboard.debugDescription)
+    private func act(_ button: String) {
+        XCTAssertTrue(alert.waitForExistence(timeout: 40))
         alert.press(forDuration: 1.5)
         shot("expanded")
         let action = springboard.buttons[button]
-        XCTAssertTrue(action.waitForExistence(timeout: 10), springboard.debugDescription)
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
         action.tap()
-        sleep(6)
-        printLog("\(button), terminated \(terminated)")
+        sleep(30)
     }
 
-    func testDoneInBackground() { act("Done", terminated: false) }
-    func testDoneWhenTerminated() { act("Done", terminated: true) }
+    func testDoneInBackground() {
+        startAlerts()
+        XCUIDevice.shared.press(.home)
+        act("Done")
+    }
 
-    /// Opens Notification Center and clears one alert.
+    func testDoneWhenClosed() {
+        startAlerts(quit: true)
+        XCUIDevice.shared.press(.home)
+        act("Done")
+    }
+
+    /// Opens Notification Center and clears the alerts there.
     func testClear() {
         startAlerts()
-        app.terminate()
+        XCUIDevice.shared.press(.home)
         XCTAssertTrue(alert.waitForExistence(timeout: 40))
-        sleep(35)
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.0))
-        top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
-        sleep(3)
-        shot("notification center")
-        print("LAB center: " + springboard.debugDescription)
-        let cell = alert
-        XCTAssertTrue(cell.exists)
-        cell.swipeLeft()
+        // A banner would catch the swipe.
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 20))
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.001))
+        top.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
         sleep(2)
+        shot("notification center")
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.swipeLeft()
+        sleep(1)
         shot("swiped")
         let clear = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clear'")).firstMatch
-        XCTAssertTrue(clear.waitForExistence(timeout: 5), springboard.debugDescription)
-        print("LAB clear button: \(clear.label)")
-        clear.tap()
-        sleep(6)
-        XCUIDevice.shared.press(.home)
-        printLog("Clear, terminated true")
+        if clear.waitForExistence(timeout: 5) { clear.tap() }
+        sleep(10)
+        shot("cleared")
     }
 
     func testCalendar() {
@@ -82,7 +76,16 @@ final class LabUITests: XCTestCase {
         app.launch()
         let done = app.staticTexts["calendar done"]
         XCTAssertTrue(done.waitForExistence(timeout: 240))
-        printLog("calendar")
+        // Calendar asks for its own permissions the first time.
+        let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
+        calendar.launch()
+        for _ in 0..<4 {
+            for name in ["Continue", "Allow", "Allow While Using App", "Not Now"] {
+                for place in [calendar, springboard] where place.buttons[name].exists { place.buttons[name].tap() }
+            }
+            sleep(1)
+        }
+        shot("calendar app")
         XCUIDevice.shared.press(.home)
         // Banners stay for a few seconds only, so this watches for each one.
         var seen: [String] = []
@@ -98,6 +101,6 @@ final class LabUITests: XCTestCase {
             usleep(500_000)
         }
         print("LAB calendar banners: \(seen)")
-        XCTAssertFalse(seen.isEmpty, springboard.debugDescription)
+        XCTAssertFalse(seen.isEmpty, "No calendar alert was seen")
     }
 }
