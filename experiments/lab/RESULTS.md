@@ -46,7 +46,7 @@ Because iOS does start a closed app, Mnesa should top up whenever it starts, not
 | Question | Result |
 | --- | --- |
 | Hourly for a year, 7 AM to 10 PM, as 16 daily series | **Held in full:** 5,840 of 5,840 events, the last on the final day |
-| Does an alert appear? | One of three test series was seen, in the right minute. The first two were due before or around when the test started watching, so they are unknown |
+| Does an alert appear? | One of three test series was seen, in the right minute. **The first two, due 2 minutes and 1 minute earlier, were not seen although the test was already watching.** The cause is unknown, so Calendar can't be called reliable |
 | One event with many alerts | It saved and read back 960 alerts. None of its three test alerts was seen, but another banner was covering the screen, so delivery is **unknown** |
 
 What a Calendar alert looks like: it comes from Calendar rather than Mnesa, is marked Time Sensitive, stayed on screen for over 4 minutes until the test ended, and shows the event's time.
