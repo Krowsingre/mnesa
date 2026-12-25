@@ -72,11 +72,15 @@ final class MnesaUITests: XCTestCase {
         app.buttons["Save"].tap()
         allowNotifications()
         XCTAssertTrue(app.buttons["Soon"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["Pause reminder"].waitForExistence(timeout: 90))
+        let pause = app.buttons["Pause reminder"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 90))
         screenshot("banner")
-        app.buttons["Pause reminder"].tap()
-        XCTAssertTrue(app.buttons["Pause reminder"].waitForNonExistence(timeout: 10))
+        // The banner closes by itself after a few seconds, and a slow machine needs that long for the picture. The next alert gets the tap.
+        XCTAssertTrue(pause.waitForNonExistence(timeout: 30))
+        XCTAssertTrue(pause.waitForExistence(timeout: 90))
+        pause.tap()
         expect(app.buttons["Soon"], contains: "Paused")
+        XCTAssertTrue(pause.waitForNonExistence(timeout: 10))
         app.buttons["Soon"].tap()
         app.swipeUp()
         app.buttons["Delete reminder"].tap()
@@ -129,7 +133,13 @@ final class MnesaUITests: XCTestCase {
         XCTAssertNotEqual(app.state, .runningForeground)
         app.activate()
         expect(card, contains: "Paused")
-        app.buttons["Settings"].tap()
+        let settings = app.buttons["Settings"], start = Date()
+        if !settings.isHittable {
+            print("CHECK something covers Mnesa: its own banner \(app.buttons["Pause reminder"].exists), an iOS alert \(alert.exists)")
+        }
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: settings)], timeout: 30), .completed, app.debugDescription)
+        print("CHECK Settings can be tapped after \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+        settings.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notification history'")).firstMatch.tap()
         let confirmed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kettle' AND NOT label CONTAINS 'Scheduled'")).firstMatch
         XCTAssertTrue(confirmed.waitForExistence(timeout: 15), app.debugDescription)
