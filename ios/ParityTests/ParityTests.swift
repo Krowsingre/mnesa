@@ -98,7 +98,10 @@ final class ParityTests: XCTestCase {
             },
             Scene(name: "schedule-failed") { [self] in editor($0, 2); $0.editorError = EngineError.couldNotSchedule.message },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
+            Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },
+            Scene(name: "large-editor-end", typeSize: .accessibility3) { [self] in editor($0, 2) },
+            Scene(name: "large-settings", typeSize: .accessibility3) { $0.sheet = .settings },
             Scene(name: "large-banner", typeSize: .accessibility3) { $0.alerts.add(InAppAlert($0.reminders[0])) },
         ]
     }
@@ -207,7 +210,7 @@ final class ParityTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(600))
         if scene.name.hasSuffix("-end") || ["new-duration", "error"].contains(scene.name) {
             let scrolls = Self.scrollViews(controller.view)
-            if let scroll = scene.name == "home-end" ? scrolls.first : scrolls.last {
+            if let scroll = scene.name.contains("home") ? scrolls.first : scrolls.last {
                 scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
             }
             try await Task.sleep(for: .milliseconds(100))

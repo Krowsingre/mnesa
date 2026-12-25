@@ -226,7 +226,7 @@ struct ReminderCard: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(isOn ? 1 : 0.55)
-                    Color.clear.frame(width: 44, height: 26)
+                    Color.clear.frame(width: 44, height: 26).anchorPreference(key: SwitchPlace.self, value: .center) { $0 }
                 }
                 Rectangle().fill(Color.white(16)).frame(height: 1).padding(.top, 15)
                 WrapLayout(spacing: 12, lastIsTrailing: true) {
@@ -254,10 +254,19 @@ struct ReminderCard: View {
         .accessibilityValue([ReminderText.every(reminder.interval), text.cardEnd(reminder, now: now), reminder.alert.title,
                              isOn ? "Next: " + text.cardNext(reminder, now: now) : reminder.status(at: now).title].joined(separator: ", "))
         .accessibilityHint("Edits this reminder")
-        .overlay(alignment: .topTrailing) {
-            MintSwitch(label: reminder.title, isOn: isOn, action: toggle).padding(.top, 25).padding(.trailing, 17)
+        // Outside the card's button, so each has its own touch area.
+        .overlayPreferenceValue(SwitchPlace.self) { place in
+            GeometryReader { geometry in
+                if let place { MintSwitch(label: reminder.title, isOn: isOn, action: toggle).position(geometry[place]) }
+            }
         }
     }
+}
+
+/// Where the card leaves room for its switch.
+private struct SwitchPlace: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
 }
 
 /// The prototype's cards have no pressed look.

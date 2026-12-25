@@ -78,6 +78,7 @@ struct HistoryView: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        .padding(.bottom, model.history.isEmpty ? 0 : 10)
     }
 }
 

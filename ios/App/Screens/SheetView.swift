@@ -155,7 +155,7 @@ struct ChoiceView: View {
             parts.append("Your iPhone cannot hold every alert for this schedule at once.")
         }
         if let limited = choice.limited, case .limited(let through) = limited.coverage {
-            parts.append("Keeping the exact time covers alerts through \(model.text.when(through, now: now)), unless you open Mnesa before then.")
+            parts.append("If you keep the exact time, alerts stop after \(model.text.when(through, now: now)) unless you open Mnesa before then.")
         }
         return parts.joined(separator: " ")
     }

@@ -25,6 +25,7 @@ struct AlertBanner: View {
                     action("Pause reminder") { model.toggle(id) }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(17)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +55,8 @@ struct AlertBanner: View {
             Text(title).type(13)
                 .foregroundStyle(Color.mint)
                 .padding(10)
-                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.white(12), in: RoundedRectangle(cornerRadius: 11, style: .circular))
                 .touchArea(height: 36)
         }
