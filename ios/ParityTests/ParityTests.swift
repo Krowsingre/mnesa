@@ -189,8 +189,9 @@ final class ParityTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let now = Samples.now.timeIntervalSince1970 * 1000
-        // A frozen clock, finished animations, and nothing else changed.
+        // Nothing saved from the last screen, a frozen clock, finished animations, and nothing else changed.
         let freeze = """
+        localStorage.clear();
         const RealDate=Date;Date=class extends RealDate{constructor(...a){a.length?super(...a):super(\(now))}static now(){return \(now)}};
         document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='*{animation:none!important;transition:none!important}';document.head.append(s)});
         """
