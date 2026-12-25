@@ -54,18 +54,27 @@ jobs:
         run: python3 ../.github/print_images.py build/parity
       - name: Use the app
         if: always() && matrix.task == 'use'
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
-          set -o pipefail
-          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log || { grep -E 'error:|passed|failed' ui.log | cut -c1-900; exit 1; }
-          grep -E "Test Case.*(passed|failed)" ui.log
+          run() { rm -rf build/ui.xcresult; xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log 2>&1; }
+          STATUS=0; run || STATUS=$?
+          # Only a simulator that never started the tests gets a second chance. A failed test does not.
+          if grep -q "failed to initialize for UI testing" ui.log; then
+            echo "The simulator did not start the tests. Restarting it."
+            xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
+            STATUS=0; run || STATUS=$?
+          fi
+          grep -E 'error:|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
+          exit $STATUS
       - name: Use the real Notification Center
         if: always() && matrix.task == 'use'
         timeout-minutes: 6
         run: |
-          set -o pipefail
-          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/SystemNotificationTests -parallel-testing-enabled NO > real.log || { grep -E 'error:|passed|failed' real.log | cut -c1-900; exit 1; }
-          grep -E "Test Case.*(passed|failed|skipped)" real.log
+          STATUS=0
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/SystemNotificationTests -parallel-testing-enabled NO > real.log 2>&1 || STATUS=$?
+          grep -E "error:|Test Case.*(passed|failed|skipped)" real.log | cut -c1-900
+          if grep -q "Test Case.*skipped" real.log; then echo "Skipped tests prove nothing"; exit 1; fi
+          exit $STATUS
       - name: Collect screenshots
         if: always() && matrix.task == 'use'
         run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true
