@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// System text with the prototype's exact size, weight, tracking and line height. It follows the person's text size.
-    /// Without a line height it uses the browser's "normal" one.
+    /// Without a line height it uses the browser's "normal" one. Like WebKit, it keeps line heights whole.
     func type(_ size: CGFloat, _ weight: CGFloat = 400, tracking: CGFloat = 0, lineHeight: CGFloat? = nil, tabular: Bool = false) -> some View {
         modifier(TypeModifier(size: size, weight: weight, tracking: tracking, lineHeight: lineHeight, tabular: tabular))
     }
@@ -15,7 +15,7 @@ private struct TypeModifier: ViewModifier {
     func body(content: Content) -> some View {
         let scale = SystemFont.scale(size, typeSize)
         let font = SystemFont.make(size: size * scale, weight: weight, tabular: tabular)
-        let line = lineHeight.map { $0 * size * scale } ?? (font.ascender.rounded() + (-font.descender).rounded())
+        let line = lineHeight.map { ($0 * size * scale).rounded(.down) } ?? (font.ascender.rounded(.up) + (-font.descender).rounded(.up))
         LineBoxes(natural: font.lineHeight, line: line) {
             content
                 .font(Font(font))

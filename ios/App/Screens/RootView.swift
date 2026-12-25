@@ -11,6 +11,7 @@ struct RootView: View {
             let top = (insets ?? geometry.safeAreaInsets).top
             ZStack(alignment: .top) {
                 HomeView(top: top)
+                    .compositingGroup()
                     .blur(radius: model.sheet == nil ? 0 : 5, opaque: true)
                     .accessibilityHidden(model.sheet != nil)
                     .ignoresSafeArea()

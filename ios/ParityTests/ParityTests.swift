@@ -166,10 +166,12 @@ final class ParityTests: XCTestCase {
         web.loadFileURL(Self.root.appending(path: "Mnesa-Prototype.html"), allowingReadAccessTo: Self.root)
         for _ in 0..<100 {
             try await Task.sleep(for: .milliseconds(50))
-            if !web.isLoading, (try? await web.evaluateJavaScript("typeof showHistory")) as? String == "function" { break }
+            if !web.isLoading, (try? await web.evaluateJavaScript("typeof showHistory==='function'&&!!document.querySelector('.card')?.offsetWidth")) as? Bool == true { break }
         }
         _ = try await web.evaluateJavaScript(script + ";0")
-        try await Task.sleep(for: .milliseconds(150))
+        // Wait until the change has really been drawn.
+        _ = try await web.callAsyncJavaScript("for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);return 0", contentWorld: .page)
+        try await Task.sleep(for: .milliseconds(500))
         return web
     }
 
@@ -190,7 +192,7 @@ final class ParityTests: XCTestCase {
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
         window.rootViewController = controller
-        try await Task.sleep(for: .milliseconds(500))
+        try await Task.sleep(for: .milliseconds(900))
         if scene.name.hasSuffix("-end") || ["new-duration", "error"].contains(scene.name) {
             let scrolls = Self.scrollViews(controller.view)
             if let scroll = scene.name == "home-end" ? scrolls.first : scrolls.last {

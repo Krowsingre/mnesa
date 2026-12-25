@@ -17,6 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         image: [macos-26-intel]
+        task: [compare, use]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     defaults:
@@ -38,28 +39,29 @@ jobs:
         timeout-minutes: 10
         run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
       - name: Compare with the prototype
-        timeout-minutes: 8
+        if: matrix.task == 'compare'
+        timeout-minutes: 14
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.task == 'compare'
         with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
       - name: Print small copies
-        if: always()
+        if: always() && matrix.task == 'compare'
         run: python3 ../.github/print_images.py build/parity
       - name: Use the app
-        if: always()
+        if: always() && matrix.task == 'use'
         timeout-minutes: 10
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult | tail -n 60
       - name: Collect screenshots
-        if: always()
+        if: always() && matrix.task == 'use'
         run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.task == 'use'
         with: {name: "ui-${{ matrix.image }}", path: ios/build/ui}
       - name: Print small copies of the app in use
-        if: always()
+        if: always() && matrix.task == 'use'
         run: python3 ../.github/print_images.py build/ui
