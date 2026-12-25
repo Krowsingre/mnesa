@@ -52,7 +52,7 @@ final class SystemNotificationTests: XCTestCase {
             let trigger = try XCTUnwrap(SystemNotifications.trigger(.once(date)) as? UNCalendarNotificationTrigger)
             XCTAssertEqual(trigger.nextTriggerDate(), date)
         }
-        for (count, unit) in [(15, TimeUnit.seconds), (10, .minutes), (3, .hours), (1, .days), (1, .weeks)] {
+        for (count, unit) in [(15, TimeUnit.minutes), (10, .minutes), (3, .hours), (1, .days), (1, .weeks)] {
             var reminder = try draft(count, unit).reminder(editing: nil, now: now)
             reminder.nextDue -= 3 // Not a full interval away, as after a pause.
             guard case .ready(let plan) = SchedulePlanner().plan(reminder, now: now, slotsUsedByOthers: 0) else { return XCTFail("\(count) \(unit)") }
@@ -67,8 +67,14 @@ final class SystemNotificationTests: XCTestCase {
         await check("simple")
         _ = try await save(draft(1, .hours, for: Span(8, .hours)))
         await check("with a duration")
-        let quick = try await save(draft(10, .seconds))
-        await check("seconds")
+        var hours = draft(1, .hours)
+        hours.hasQuiet = true
+        let quick = try await save(hours)
+        XCTAssertEqual(quick.requests.count, 16)
+        await check("skipped hours")
+        let long = try await save(draft(30, .minutes, for: Span(36, .hours)))
+        XCTAssertEqual(long.requests.count, 1)
+        await check("long, with an end")
         let uneven = try await save(draft(7, .minutes))
         await check("uneven")
 

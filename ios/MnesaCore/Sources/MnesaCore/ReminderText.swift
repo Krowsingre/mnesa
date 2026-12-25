@@ -70,6 +70,7 @@ public struct ReminderText: Sendable {
     public func scheduleHint(_ draft: ReminderDraft, editing old: Reminder?, now: Date) -> String {
         guard draft.changesTiming(of: old, now: now) else { return "Your existing schedule will be preserved." }
         guard let interval = draft.interval?.validSeconds else { return "Choose a repeat interval." }
+        guard interval >= ReminderDraft.shortestInterval else { return "The shortest interval is 1 minute." }
         var length: Int?
         if draft.hasDuration {
             guard let seconds = draft.duration?.validSeconds, seconds >= interval else {
@@ -79,11 +80,36 @@ public struct ReminderText: Sendable {
         }
         let start = now.wholeSecond
         let status = old?.status(at: now)
-        var first = "First alert at \(when(start.addingTimeInterval(Double(interval)), now: now))."
+        var date = start.addingTimeInterval(Double(interval)), total = (length ?? 0) / interval
+        if draft.hasQuiet {
+            var named = draft
+            named.title = "-"
+            do {
+                var reminder = try named.reminder(editing: old, now: now)
+                reminder.isPaused = false
+                date = reminder.upcoming(at: now) ?? date
+                if length != nil { total = reminder.remainingCount(at: now) ?? total }
+            } catch { return (error as? ReminderDraft.Problem)?.message ?? "" }
+        }
+        var first = "First alert at \(when(date, now: now))."
         if status == .paused { first = "Stays paused. The first alert comes one interval after you resume." }
         if status == .ended { first = "Saving restarts this reminder. " + first }
         guard let length else { return first + (status == .paused ? "" : " Repeats until you pause or delete it.") }
-        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(length / interval) total alerts."
+        return first + " Ends \(when(start.addingTimeInterval(Double(length)), now: now)). \(total) total alert\(total == 1 ? "" : "s")." + (total > SchedulePlanner().endsByItself ? " " + Self.stopHint : "")
+    }
+
+    /// iOS cannot end a repeating alert by itself.
+    public static let stopHint = "Open Mnesa once before the end, so it stops on time."
+
+    /// The line under the exceptions control.
+    public func quietHint(_ draft: ReminderDraft) -> String {
+        guard draft.hasQuiet else { return "Alerts can arrive at any time of day." }
+        if draft.quiet.start == draft.quiet.end { return ReminderDraft.Problem.emptyQuiet.message }
+        return "No alerts from \(time(minute: draft.quiet.start)) to \(time(minute: draft.quiet.end)), every day." + (draft.hasDuration ? " The duration keeps running." : "")
+    }
+
+    private func time(minute: Int) -> String {
+        time(calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date(timeIntervalSince1970: 1_798_102_800)) ?? Date())
     }
 
     public func coverage(through date: Date, now: Date) -> String {

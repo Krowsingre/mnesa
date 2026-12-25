@@ -4,6 +4,8 @@ import Foundation
 public struct ReminderDraft: Equatable, Sendable {
     public static let titleLimit = 70
     public static let messageLimit = 300
+    /// Below a minute iOS cannot repeat one request, and delivery is less dependable.
+    public static let shortestInterval = 60
 
     public var title = ""
     public var message = ""
@@ -15,6 +17,8 @@ public struct ReminderDraft: Equatable, Sendable {
     public var hasDuration = false
     public var durationCount: Int? = 8
     public var durationUnit = TimeUnit.hours
+    public var hasQuiet = false
+    public var quiet = QuietHours(start: 23 * 60, end: 7 * 60)
 
     public init() {}
 
@@ -30,16 +34,22 @@ public struct ReminderDraft: Equatable, Sendable {
             durationCount = duration.count
             durationUnit = duration.unit
         }
+        if let hours = reminder.quiet {
+            hasQuiet = true
+            quiet = hours
+        }
     }
 
     public enum Problem: Error, Equatable, Sendable {
-        case missingTitle, invalidInterval, invalidDuration
+        case missingTitle, invalidInterval, invalidDuration, emptyQuiet, alwaysQuiet
 
         public var message: String {
             switch self {
             case .missingTitle: "Enter a reminder title."
-            case .invalidInterval: "Choose a valid whole-number interval of up to 10 years."
+            case .invalidInterval: "Choose a whole-number interval from 1 minute up to 10 years."
             case .invalidDuration: "Choose a duration at least as long as the interval, up to 10 years."
+            case .emptyQuiet: "Choose two different times to skip between."
+            case .alwaysQuiet: "Every alert would fall in the skipped hours."
             }
         }
     }
@@ -61,15 +71,18 @@ public struct ReminderDraft: Equatable, Sendable {
         if hasDuration {
             guard let length = duration?.validSeconds, length >= seconds else { throw Problem.invalidDuration }
         }
+        if hasQuiet, quiet.start == quiet.end { throw Problem.emptyQuiet }
     }
 
     /// The reminder to save. Pass `restart` to begin a new interval even when only the content changed.
     public func reminder(editing old: Reminder?, now: Date, id: UUID = UUID(), restart: Bool = false) throws -> Reminder {
         try validate()
+        // A shorter reminder from an earlier version keeps running, and its text can still be edited.
+        if interval!.validSeconds! < Self.shortestInterval, changesTiming(of: old, now: now) { throw Problem.invalidInterval }
         let start = now.wholeSecond
         let interval = interval!, seconds = interval.validSeconds!
         var result = old ?? Reminder(
-            id: id, createdAt: now, title: "", message: "", icon: icon, alert: alert, interval: interval, duration: duration,
+            id: id, createdAt: now, title: "", message: "", icon: icon, alert: alert, interval: interval, duration: duration, quiet: nil,
             activatedAt: start, endsAt: nil, nextDue: start, isPaused: false, pausedRemaining: nil, revision: 0)
         let wasPaused = old?.status(at: now) == .paused
         let newTiming = changesTiming(of: old, now: now)
@@ -79,6 +92,7 @@ public struct ReminderDraft: Equatable, Sendable {
         result.alert = alert
         result.interval = interval
         result.duration = duration
+        result.quiet = hasQuiet ? quiet : nil
         result.revision += 1
         if newTiming {
             result.activatedAt = start
@@ -88,6 +102,12 @@ public struct ReminderDraft: Equatable, Sendable {
             result.pausedRemaining = wasPaused ? seconds : nil
         } else if restart {
             result.restartInterval(now: now)
+        }
+        if result.quiet != nil, newTiming || result.quiet != old?.quiet {
+            var running = result
+            running.isPaused = false
+            // A daily alert can stay inside the skipped hours for months, until the clocks change.
+            guard let next = running.upcoming(at: now), next.timeIntervalSince(running.due(after: now)) < 14 * 86_400 else { throw Problem.alwaysQuiet }
         }
         return result
     }

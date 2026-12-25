@@ -78,8 +78,9 @@ public struct HistoryLog: Codable, Equatable, Sendable {
         for _ in 0..<Self.limit where date > earlier {
             let observed = seen.contains { abs($0.timeIntervalSince(date)) < plan.reminder.deliverySlack }
             add(HistoryEvent(plan.reminder, date: date, state: observed ? .observed : .unconfirmed))
-            date -= Double(plan.reminder.intervalSeconds)
-            if date <= plan.reminder.activatedAt { break }
+            guard let previous = plan.reminder.latestOccurrence(after: earlier, through: date.addingTimeInterval(-0.5)),
+                  previous > plan.reminder.activatedAt else { break }
+            date = previous
         }
     }
 }

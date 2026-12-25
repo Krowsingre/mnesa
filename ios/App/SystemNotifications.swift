@@ -5,6 +5,7 @@ import UserNotifications
 /// The real iPhone notifications.
 struct SystemNotifications: NotificationGateway {
     private static let fingerprintKey = "fingerprint"
+    private static let category = "reminder"
     private var center: UNUserNotificationCenter { .current() }
 
     func isAllowed() async -> Bool {
@@ -19,6 +20,12 @@ struct SystemNotifications: NotificationGateway {
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
 
+    /// Lets Mnesa run for a moment when an alert is cleared, so it can add or stop alerts. It shows nothing.
+    static func registerCategory() {
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: [], intentIdentifiers: [], options: .customDismissAction)])
+    }
+
     func add(_ request: ScheduledRequest) async throws {
         // Its time came while the schedule was being set. The next one follows as planned.
         guard request.isExpected(at: Date()) else { return }
@@ -27,6 +34,7 @@ struct SystemNotifications: NotificationGateway {
         content.body = request.content.body
         content.sound = request.content.sound == .standard ? .default : nil
         content.interruptionLevel = request.content.interruption == .passive ? .passive : .active
+        content.categoryIdentifier = Self.category
         content.userInfo = [Self.fingerprintKey: request.fingerprint]
         try await center.add(UNNotificationRequest(identifier: request.id, content: content, trigger: Self.trigger(request.trigger)))
     }
@@ -81,10 +89,14 @@ struct SystemNotifications: NotificationGateway {
     }
 }
 
-/// Hears about alerts that arrive while Mnesa is open and about alerts that are tapped.
+/// Hears about alerts that arrive while Mnesa is open and about alerts that are tapped or cleared.
 final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     private let engine: ReminderEngine
-    init(engine: ReminderEngine) { self.engine = engine }
+    private let refresh: @MainActor () async -> Void
+    init(engine: ReminderEngine, refresh: @escaping @MainActor () async -> Void) {
+        self.engine = engine
+        self.refresh = refresh
+    }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         // Mnesa shows its own banner on time. Behind Control Center or a call it cannot, so iOS does.
@@ -94,5 +106,6 @@ final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecke
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         await engine.confirm(DeliveredAlert(requestID: response.notification.request.identifier, date: response.notification.date))
+        await refresh()
     }
 }

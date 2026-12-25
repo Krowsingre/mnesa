@@ -20,12 +20,18 @@ final class MnesaUITests: XCTestCase {
     func testCreateEditPauseRelaunchAndDelete() {
         app.buttons["New reminder"].tap()
         screenshot("editor")
+        app.buttons["Skip hours"].tap()
+        XCTAssertTrue(app.staticTexts["No alerts from 11:00 PM to 7:00 AM, every day."].waitForExistence(timeout: 10))
+        screenshot("exceptions")
+        app.buttons["None"].tap()
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Enter a reminder title."].waitForExistence(timeout: 10))
 
         let title = app.textFields["Reminder"]
         type("Tea", into: title)
         screenshot("keyboard")
+        hideKeyboard()
+        XCTAssertTrue(app.buttons["Preview"].isHittable)
         XCTAssertTrue(app.buttons["Save"].isHittable)
         app.buttons["Save"].tap()
 
@@ -63,15 +69,14 @@ final class MnesaUITests: XCTestCase {
         type("Soon", into: title)
         let count = app.textFields["Repeat every"]
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "6")
-        app.buttons["Repeat every unit"].tap()
-        app.buttons["Seconds"].tap()
-        XCTAssertEqual(count.value as? String, "6")
-        screenshot("seconds")
+        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "1")
+        XCTAssertEqual(count.value as? String, "1")
+        screenshot("number")
+        hideKeyboard()
         app.buttons["Save"].tap()
         allowNotifications()
         XCTAssertTrue(app.buttons["Soon"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["Pause reminder"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Pause reminder"].waitForExistence(timeout: 90))
         screenshot("banner")
         app.buttons["Pause reminder"].tap()
         XCTAssertTrue(app.buttons["Pause reminder"].waitForNonExistence(timeout: 10))
@@ -89,9 +94,8 @@ final class MnesaUITests: XCTestCase {
         type("Kettle", into: title)
         let count = app.textFields["Repeat every"]
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "15")
-        app.buttons["Repeat every unit"].tap()
-        app.buttons["Seconds"].tap()
+        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "1")
+        hideKeyboard()
         app.buttons["Save"].tap()
         allowNotifications()
         let card = app.buttons["Kettle"]
@@ -99,7 +103,7 @@ final class MnesaUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kettle'")).firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 40), springboard.debugDescription)
+        XCTAssertTrue(alert.waitForExistence(timeout: 100), springboard.debugDescription)
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = "delivered"
         picture.lifetime = .keepAlways
@@ -133,6 +137,11 @@ final class MnesaUITests: XCTestCase {
             print("error: tap \(attempt) did not focus the field, trying again")
         }
         field.typeText(text)
+    }
+
+    private func hideKeyboard() {
+        app.buttons["Hide keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
     }
 
     /// Only the first save of a fresh installation asks.

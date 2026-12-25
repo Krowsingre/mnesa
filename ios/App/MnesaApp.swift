@@ -13,9 +13,11 @@ struct MnesaApp: App {
 
     init() {
         let engine = ReminderEngine(directory: AppModel.folder, gateway: Self.gateway)
-        receiver = AlertReceiver(engine: engine)
+        let model = AppModel(engine: engine)
+        _model = State(initialValue: model)
+        receiver = AlertReceiver(engine: engine) { await model.refreshInBackground() }
         UNUserNotificationCenter.current().delegate = receiver
-        _model = State(initialValue: AppModel(engine: engine))
+        SystemNotifications.registerCategory()
     }
 
     private static var gateway: any NotificationGateway {
@@ -47,11 +49,11 @@ struct MnesaApp: App {
         }
     }
 
-    /// Only limited reminders gain from this, and iOS decides whether it happens, so no coverage is ever based on it.
+    /// iOS decides whether this happens, so no coverage is ever based on it.
     @MainActor private func requestRefresh() {
-        guard let end = model.coverageEnds else { return }
+        guard let date = model.nextRefresh else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
-        request.earliestBeginDate = Date().addingTimeInterval(max(15 * 60, end.timeIntervalSinceNow / 2))
+        request.earliestBeginDate = date
         try? BGTaskScheduler.shared.submit(request)
     }
 }

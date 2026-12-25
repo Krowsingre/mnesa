@@ -110,9 +110,19 @@ final class AppModel {
         await refresh()
     }
 
-    /// When the first limited reminder runs out. Nil when every reminder is covered.
-    var coverageEnds: Date? {
-        coverage.values.compactMap { if case .limited(let through) = $0 { through } else { nil } }.min()
+    /// When it is useful to run in the background. Nil when iOS can do the rest alone.
+    var nextRefresh: Date? {
+        let now = clock()
+        let dates = reminders.compactMap { reminder -> Date? in
+            guard reminder.status(at: now) == .active else { return nil }
+            switch coverage[reminder.id] {
+            case .limited(let through): return now.addingTimeInterval(through.timeIntervalSince(now) / 2)
+            case .untilStopped: return reminder.endsAt?.addingTimeInterval(Double(-40 * reminder.intervalSeconds))
+            // Notices a new time zone or a clock change.
+            default: return reminder.quiet == nil ? nil : now.addingTimeInterval(12 * 3600)
+            }
+        }
+        return dates.min().map { max($0, now.addingTimeInterval(15 * 60)) }
     }
 
     private func refresh() async {
@@ -141,9 +151,11 @@ final class AppModel {
             Task { await engine.addToHistory(event); history = await engine.history.events }
             if reminder.alert.delivery.showsInApp { alerts.add(InAppAlert(reminder)) }
             if case .limited = coverage[reminder.id] {
-                Task { await engine.becomeEndlessIfPossible(reminder.id); await refresh() }
+                Task { await engine.repeatIfPossible(reminder.id); await refresh() }
             }
         }
+        // Few enough may be left to end it exactly, or it has just ended.
+        if coverage.values.contains(.untilStopped) { check() }
         updateList()
     }
 

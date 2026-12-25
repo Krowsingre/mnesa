@@ -122,3 +122,46 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(log.events.count, 60)
     }
 }
+
+final class QuietHoursTests: XCTestCase {
+    /// Compared with a plain walk through every alert, across both clock changes of a year.
+    func testDatesAndCountsAcrossClockChanges() throws {
+        let zone = TimeZone(identifier: "America/New_York")!
+        defer { QuietHours.phoneZone = { .current } }
+        QuietHours.phoneZone = { zone }
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = zone
+        for start in [Date(timeIntervalSince1970: 1_804_800_000), Date(timeIntervalSince1970: 1_825_300_000)] { // Before 14 March and 7 November 2027.
+            for quiet in [QuietHours(start: 1380, end: 420), QuietHours(start: 60, end: 200), QuietHours(start: 0, end: 1439)] {
+                for (count, unit) in [(7, .minutes), (60, .minutes), (5, .hours)] as [(Int, TimeUnit)] {
+                    var d = draft(count, unit, for: Span(12, .days))
+                    d.hasQuiet = true
+                    d.quiet = quiet
+                    guard let r = try? d.reminder(editing: nil, now: start) else { continue }
+                    var expected: [Date] = [], date = r.nextDue
+                    while date <= r.endsAt! {
+                        let c = local.dateComponents([.hour, .minute], from: date), minute = c.hour! * 60 + c.minute!
+                        let isQuiet = quiet.start < quiet.end ? (quiet.start..<quiet.end).contains(minute) : minute >= quiet.start || minute < quiet.end
+                        if !isQuiet { expected.append(date) }
+                        date += Double(r.intervalSeconds)
+                    }
+                    XCTAssertEqual(r.occurrences(after: start, limit: .max), expected, "\(quiet) \(count) \(unit)")
+                    XCTAssertEqual(r.remainingCount(at: start), expected.count, "\(quiet) \(count) \(unit)")
+                    XCTAssertEqual(r.latestOccurrence(after: start, through: r.endsAt!), expected.last)
+                }
+            }
+        }
+    }
+
+    func testWording() throws {
+        var d = draft(1, .hours, for: Span(36, .hours))
+        d.hasQuiet = true
+        var gmt = Calendar(identifier: .gregorian)
+        gmt.timeZone = TimeZone(secondsFromGMT: 0)!
+        let text = ReminderText(uses24Hour: false, calendar: gmt)
+        XCTAssertEqual(text.quietHint(d), "No alerts from 11:00 PM to 7:00 AM, every day. The duration keeps running.")
+        XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "First alert at 10:00 AM. Ends Tomorrow · 9:00 PM. 28 total alerts.")
+        d.intervalUnit = .seconds
+        XCTAssertEqual(text.scheduleHint(d, editing: nil, now: nine), "The shortest interval is 1 minute.")
+    }
+}

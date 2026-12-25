@@ -35,10 +35,8 @@ struct EditorView: View {
         SheetHeader(title: editing == nil ? "New reminder" : "Edit reminder") {
             HeaderButton(title: "Cancel") { model.sheet = nil }
         } trailing: {
-            HeaderButton(title: "Save", isPrimary: true) {
-                focus = nil
-                model.save()
-            }
+            // Keeps the title in the middle.
+            HeaderButton(title: "Cancel") {}.hidden()
         }
         icons
 
@@ -74,6 +72,17 @@ struct EditorView: View {
         }
         Hint(scheduleHint).padding(.top, model.draft.hasDuration ? 9 : 10)
 
+        FieldLabel("Exceptions").padding(.top, 20)
+        Segments(options: [(false, "None"), (true, "Skip hours")], selected: model.draft.hasQuiet) { model.draft.hasQuiet = $0 }
+        if model.draft.hasQuiet {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) { quietTimes }
+                VStack(spacing: 9) { quietTimes }
+            }
+            .padding(.top, 10)
+        }
+        Hint(model.text.quietHint(model.draft)).padding(.top, model.draft.hasQuiet ? 9 : 10)
+
         FieldLabel("Alert style").padding(.top, 20)
         Segments(options: AlertStyle.allCases.map { ($0, $0.title) }, selected: model.draft.alert) { model.draft.alert = $0 }
         Hint(ReminderText.alertHint(model.draft.alert)).padding(.top, 10)
@@ -86,19 +95,22 @@ struct EditorView: View {
                 .id("error")
                 .onAppear { AccessibilityNotification.Announcement(error).post() }
         }
-        WideButton(title: "Preview notification", glyph: .bell) {
-            focus = nil
-            model.preview()
-        }
-        .padding(.top, 17)
         if let editing {
-            WideButton(title: "Delete reminder", glyph: .trash, kind: .danger) { model.sheet = .delete(editing.id) }.padding(.top, 10)
+            WideButton(title: "Delete reminder", glyph: .trash, kind: .danger) { model.sheet = .delete(editing.id) }.padding(.top, 17)
         }
+    }
+
+    @ViewBuilder private var quietTimes: some View {
+        @Bindable var model = model
+        TimeBox(label: "From", minute: $model.draft.quiet.start, uses24Hour: model.uses24Hour)
+        TimeBox(label: "To", minute: $model.draft.quiet.end, uses24Hour: model.uses24Hour)
     }
 
     private var scheduleHint: String {
         let now = model.clock(), hint = model.text.scheduleHint(model.draft, editing: editing, now: now)
-        guard let editing, !model.draft.changesTiming(of: editing, now: now), case .limited(let through) = model.coverage[editing.id] else { return hint }
+        guard let editing, !model.draft.changesTiming(of: editing, now: now) else { return hint }
+        if model.coverage[editing.id] == .untilStopped { return hint + " " + ReminderText.stopHint }
+        guard case .limited(let through) = model.coverage[editing.id] else { return hint }
         return model.text.coverage(through: through, now: now)
     }
 
@@ -152,7 +164,8 @@ private struct SpanRow: View {
                 .accessibilityLabel(label)
             Menu {
                 Picker("\(label) unit", selection: $unit) {
-                    ForEach(TimeUnit.allCases, id: \.self) { Text($0.title).tag($0) }
+                    // Seconds appear only for a reminder that already uses them.
+                    ForEach(TimeUnit.allCases.filter { $0 != .seconds || unit == .seconds }, id: \.self) { Text($0.title).tag($0) }
                 }
             } label: {
                 Text(unit.title).type(16)
@@ -168,6 +181,36 @@ private struct SpanRow: View {
             .accessibilityLabel("\(label) unit")
             .accessibilityValue(unit.title)
         }
+    }
+}
+
+/// A time of day, chosen with the iPhone's own wheel.
+private struct TimeBox: View {
+    var label: String
+    @Binding var minute: Int
+    var uses24Hour: Bool
+
+    /// A day without a clock change. Only the hour and minute count.
+    private static let day = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15))!
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label).type(14).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            DatePicker(label, selection: Binding(
+                get: { Self.day.addingTimeInterval(Double(minute * 60)) },
+                set: { date in
+                    let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+                    minute = time.hour! * 60 + time.minute!
+                }), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: uses24Hour ? "en_GB" : "en_US"))
+                .fixedSize()
+        }
+        .padding(.leading, 13).padding(.trailing, 8)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .box(.field, radius: 14)
+        .tint(Color.mint)
     }
 }
 
