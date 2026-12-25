@@ -103,6 +103,8 @@ final class ParityTests: XCTestCase {
         ]
     }
 
+    /// Kept until the test ends, because WebKit reports an error when one goes away while it is busy.
+    private var webViews: [WKWebView] = []
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let output = root.appending(path: "ios/build/parity")
 
@@ -167,15 +169,20 @@ final class ParityTests: XCTestCase {
         web.scrollView.contentInsetAdjustmentBehavior = .never
         let controller = UIViewController()
         controller.view.addSubview(web)
+        webViews.append(web)
         window.rootViewController = controller
         web.loadFileURL(Self.root.appending(path: "Mnesa-Prototype.html"), allowingReadAccessTo: Self.root)
         for _ in 0..<100 {
             try await Task.sleep(for: .milliseconds(50))
             if !web.isLoading, (try? await web.evaluateJavaScript("typeof showHistory==='function'&&!!document.querySelector('.card')?.offsetWidth")) as? Bool == true { break }
         }
-        _ = try await web.evaluateJavaScript(script + ";0")
         // Wait until the change has really been drawn.
-        _ = try await web.callAsyncJavaScript("for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);return 0", contentWorld: .page)
+        let mark = ";window.drawn=0;requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{window.drawn=1})));0"
+        _ = try await web.evaluateJavaScript(script + mark)
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(50))
+            if (try? await web.evaluateJavaScript("window.drawn")) as? Int == 1 { break }
+        }
         try await Task.sleep(for: .milliseconds(500))
         return web
     }

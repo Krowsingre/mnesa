@@ -10,6 +10,7 @@ final class MnesaUITests: XCTestCase {
     }
 
     private func screenshot(_ name: String) {
+        Thread.sleep(forTimeInterval: 1) // Past the 220 ms entrance.
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
