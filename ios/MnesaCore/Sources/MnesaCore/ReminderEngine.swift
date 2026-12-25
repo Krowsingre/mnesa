@@ -62,6 +62,14 @@ public enum EngineError: Error, Equatable, Sendable {
 
 public enum StorageState: Equatable, Sendable { case ready, recovered, damaged, locked }
 
+/// Everything the app shows, read at one moment. A higher number is newer.
+public struct EngineSnapshot: Sendable {
+    public var number: Int
+    public var records: [ReminderRecord]
+    public var history: [HistoryEvent]
+    public var isAllowed: Bool
+}
+
 /// Owns every reminder. Changes run one at a time: saved first, then registered, checked and confirmed.
 public actor ReminderEngine {
     private let store: FileStore<ReminderBook>
@@ -77,6 +85,7 @@ public actor ReminderEngine {
     /// Alerts the person opened, which Notification Center no longer lists.
     private var tapped: [DeliveredAlert] = []
     private var hasLoaded = false
+    private var snapshots = 0
     private var isBusy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -91,6 +100,13 @@ public actor ReminderEngine {
     public var records: [ReminderRecord] { book.records.filter { $0.current != nil && !$0.isDeleting } }
 
     public var isAllowed: Bool { get async { await gateway.isAllowed() } }
+
+    public func snapshot() async -> EngineSnapshot {
+        let allowed = await gateway.isAllowed()
+        // Nothing below waits, so the parts belong together.
+        snapshots += 1
+        return EngineSnapshot(number: snapshots, records: records, history: history.events, isAllowed: allowed)
+    }
 
     // MARK: Loading
 

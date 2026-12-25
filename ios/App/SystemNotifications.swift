@@ -71,9 +71,10 @@ struct SystemNotifications: NotificationGateway {
     func removePending(ids: [String]) async {
         guard !ids.isEmpty else { return }
         center.removePendingNotificationRequests(withIdentifiers: ids)
-        // iOS removes them a moment later, and the free slots are counted right after this.
+        // iOS removes them a moment later, one by one, and the free slots are counted right after this.
+        // A busy device can need more than a second for a full list.
         let removed = Set(ids)
-        for _ in 0..<20 {
+        for _ in 0..<100 {
             if await !center.pendingNotificationRequests().contains(where: { removed.contains($0.identifier) }) { return }
             try? await Task.sleep(for: .milliseconds(50))
         }

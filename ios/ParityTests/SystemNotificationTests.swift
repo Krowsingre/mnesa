@@ -8,8 +8,10 @@ final class SystemNotificationTests: XCTestCase {
     private let center = UNUserNotificationCenter.current()
     private let gateway = SystemNotifications()
     private var engine: ReminderEngine!
+    private var lastCheck = Date()
 
     override func setUp() async throws {
+        XCTAssertTrue(MnesaApp.gateway is NoNotifications, "The app around this test would change the same notifications")
         // Quiet permission needs no answer from anyone.
         if await !gateway.isAllowed() { _ = try await center.requestAuthorization(options: [.alert, .sound, .provisional]) }
         let isAllowed = await gateway.isAllowed()
@@ -43,7 +45,8 @@ final class SystemNotificationTests: XCTestCase {
         let promised = await engine.records.flatMap { $0.current!.requests }
         let held = await gateway.pending()
         let names = Set(held.map(\.id)), expected = Set(promised.map(\.id))
-        print("CHECK \(step): \(held.count) held, \(promised.count) promised")
+        print("CHECK \(step): \(held.count) held, \(promised.count) promised, \(String(format: "%.1f", Date().timeIntervalSince(lastCheck))) s")
+        lastCheck = Date()
         if names != expected {
             print("CHECK \(step): extra \(names.subtracting(expected).sorted()), missing \(expected.subtracting(names).sorted())")
             for _ in 0..<5 {

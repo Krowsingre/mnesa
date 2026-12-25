@@ -22,13 +22,13 @@ struct MnesaApp: App {
         Task { await model.refreshInBackground() }
     }
 
-    private static var gateway: any NotificationGateway {
+    static let gateway: any NotificationGateway = {
         #if DEBUG
-        // Tests that run inside the app use Notification Center themselves.
-        if NSClassFromString("XCTestCase") != nil { return NoNotifications() }
+        // Tests that run inside the app use Notification Center themselves. The class can be loaded later than this.
+        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return NoNotifications() }
         #endif
         return SystemNotifications()
-    }
+    }()
 
     var body: some Scene {
         WindowGroup {

@@ -44,6 +44,7 @@ final class AppModel {
     @ObservationIgnored private var nextListChange = Date.distantPast
     @ObservationIgnored private var ticking: Task<Void, Never>?
     @ObservationIgnored private var isWorking = false
+    @ObservationIgnored private var shownSnapshot = 0
     @ObservationIgnored private var hasStarted = false
 
     static var folder: URL {
@@ -137,11 +138,15 @@ final class AppModel {
     }
 
     private func refresh() async {
-        let records = await engine.records
-        history = await engine.history.events
+        let snapshot = await engine.snapshot()
+        // Two can be on their way at once. The older one must not replace the newer.
+        guard snapshot.number > shownSnapshot else { return }
+        shownSnapshot = snapshot.number
+        let records = snapshot.records
+        history = snapshot.history
         reminders = records.compactMap { $0.current?.reminder }
         coverage = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.current?.coverage ?? .none) })
-        notificationsAllowed = await engine.isAllowed
+        notificationsAllowed = snapshot.isAllowed
         updateList()
         // Something went wrong with nobody watching. It is said once, unless it is still wrong.
         if sheet == nil, let record = records.first(where: { $0.lastError != nil }), let message = record.lastError {

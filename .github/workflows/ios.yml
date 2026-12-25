@@ -64,7 +64,7 @@ jobs:
             xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
             STATUS=0; run || STATUS=$?
           fi
-          grep -E 'error:|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
+          grep -E 'error:|CHECK|encountered an error|Test Case.*(passed|failed)' ui.log | cut -c1-900
           exit $STATUS
       - name: Use the real Notification Center
         if: always() && (matrix.task == 'use' || matrix.task == 'real')

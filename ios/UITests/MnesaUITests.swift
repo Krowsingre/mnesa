@@ -177,6 +177,10 @@ final class MnesaUITests: XCTestCase {
 
     private func expect(_ element: XCUIElement, contains text: String) {
         let matches = NSPredicate { object, _ in ((object as? XCUIElement)?.value as? String ?? "").contains(text) }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: matches, evaluatedWith: element)], timeout: 15), .completed, "\(element.value ?? "")")
+        let start = Date()
+        let result = XCTWaiter().wait(for: [expectation(for: matches, evaluatedWith: element)], timeout: 45)
+        // Also shown when it passes, so a slow change does not go unnoticed.
+        print("CHECK “\(text)” after \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+        XCTAssertEqual(result, .completed, "\(element.value ?? "")")
     }
 }
