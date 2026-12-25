@@ -54,7 +54,7 @@
 			GENERATE_INFOPLIST_FILE = YES;
 			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 			INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-			MARKETING_VERSION = 0.1;
+			MARKETING_VERSION = 0.2;
 			ONLY_ACTIVE_ARCH = YES;
 			SDKROOT = iphoneos;
 			SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -69,7 +69,7 @@
 			GENERATE_INFOPLIST_FILE = YES;
 			IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 			INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-			MARKETING_VERSION = 0.1;
+			MARKETING_VERSION = 0.2;
 			SDKROOT = iphoneos;
 			SWIFT_COMPILATION_MODE = wholemodule;
 			SWIFT_VERSION = 5.0;
@@ -79,6 +79,7 @@
 		0000000000000000A0000014 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000A0000015, 0000000000000000A0000016, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		0000000000000000A0000017 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			INFOPLIST_FILE = Info.plist;
 			INFOPLIST_KEY_CFBundleDisplayName = Mnesa;
 			INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 			INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -94,6 +95,7 @@
 		}; name = Debug; };
 		0000000000000000A0000018 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 			ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			INFOPLIST_FILE = Info.plist;
 			INFOPLIST_KEY_CFBundleDisplayName = Mnesa;
 			INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 			INFOPLIST_KEY_UILaunchScreen_Generation = YES;

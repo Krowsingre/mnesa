@@ -57,6 +57,14 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log || { grep -E 'error:|passed|failed' ui.log | cut -c1-900; exit 1; }
+          grep -E "Test Case.*(passed|failed)" ui.log
+      - name: Use the real Notification Center
+        if: always() && matrix.task == 'use'
+        timeout-minutes: 6
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/SystemNotificationTests -parallel-testing-enabled NO > real.log || { grep -E 'error:|passed|failed' real.log | cut -c1-900; exit 1; }
+          grep -E "Test Case.*(passed|failed|skipped)" real.log
       - name: Collect screenshots
         if: always() && matrix.task == 'use'
         run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true

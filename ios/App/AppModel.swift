@@ -93,11 +93,26 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(1.005 - part))
             }
         }
-        if hasStarted {
-            Task {
-                if await engine.storage == .locked { await start() } else { await engine.reconcile(); await refresh() }
-            }
+        check()
+    }
+
+    /// Compares the schedule with what iOS holds, and lists what arrived meanwhile.
+    func check() {
+        guard hasStarted else { return }
+        Task {
+            if await engine.storage == .locked { await start() } else { await engine.reconcile(); await refresh() }
         }
+    }
+
+    func refreshInBackground() async {
+        // Reading the files includes the same check.
+        if hasStarted { await engine.reconcile() } else { await engine.start() }
+        await refresh()
+    }
+
+    /// When the first limited reminder runs out. Nil when every reminder is covered.
+    var coverageEnds: Date? {
+        coverage.values.compactMap { if case .limited(let through) = $0 { through } else { nil } }.min()
     }
 
     private func refresh() async {
@@ -125,6 +140,9 @@ final class AppModel {
             let event = HistoryEvent(reminder, date: date, state: .presented)
             Task { await engine.addToHistory(event); history = await engine.history.events }
             if reminder.alert.delivery.showsInApp { alerts.add(InAppAlert(reminder)) }
+            if case .limited = coverage[reminder.id] {
+                Task { await engine.becomeEndlessIfPossible(reminder.id); await refresh() }
+            }
         }
         updateList()
     }

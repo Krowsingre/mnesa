@@ -69,6 +69,8 @@ public actor ReminderEngine {
     public private(set) var history = HistoryLog()
     public private(set) var storage = StorageState.locked
 
+    /// Alerts the person opened, which Notification Center no longer lists.
+    private var tapped: [DeliveredAlert] = []
     private var isBusy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -119,6 +121,8 @@ public actor ReminderEngine {
 
     private func performNow(_ change: ReminderChange, _ resolution: ScheduleResolution) async throws -> ChangeResult {
         guard storage != .locked else { throw EngineError.storageLocked }
+        // Asked only for a change that will be saved, and before the clock is read, because answering takes time.
+        if case .save(let draft, _) = change, (try? draft.reminder(editing: nil, now: clock())) != nil { await gateway.askIfNeeded() }
         // The old schedule's alerts are listed before the schedule changes.
         await updateHistory()
         let now = clock()
@@ -152,6 +156,19 @@ public actor ReminderEngine {
             guard choice.limited != nil || choice.restart != nil else { throw EngineError.noRoom }
             guard resolution == .limitedCoverage, let plan = choice.limited else { return .needsChoice(choice) }
             return .done(try await commit(plan, replacing: old))
+        }
+    }
+
+    /// Right when an alert is due, a limited reminder can go back to one endless request without moving.
+    public func becomeEndlessIfPossible(_ id: UUID) async {
+        await exclusively {
+            let now = self.clock()
+            guard self.storage != .locked, let old = try? self.record(id), var reminder = old.current?.reminder,
+                  case .limited = old.current?.coverage, reminder.endsAt == nil, await self.gateway.isAllowed() else { return }
+            reminder.revision += 1
+            guard case .ready(let plan) = self.planner.plan(reminder, now: now, slotsUsedByOthers: await self.slotsUsed(except: id, now: now)) else { return }
+            // If this fails, the limited schedule is still there.
+            _ = try? await self.commit(plan, replacing: old)
         }
     }
 
@@ -376,8 +393,24 @@ public actor ReminderEngine {
 
     // MARK: History
 
+    /// A tapped alert leaves Notification Center, but the tap itself proves that it arrived.
+    public func confirm(_ alert: DeliveredAlert) async {
+        await exclusively {
+            self.tapped = self.tapped.suffix(HistoryLog.limit) + [alert]
+            // Before the files are read there is nothing to match. The first check uses the list above.
+            for case let plan? in self.book.records.map(\.current) where plan.requests.contains(where: { $0.id == alert.requestID }) {
+                let slack = plan.reminder.deliverySlack
+                guard let date = plan.reminder.latestOccurrence(after: alert.date.addingTimeInterval(-slack), through: alert.date.addingTimeInterval(slack)) else { continue }
+                self.history.add(HistoryEvent(plan.reminder, date: date, state: .observed))
+                try? self.historyStore.save(self.history)
+            }
+        }
+    }
+
     private func updateHistory() async {
-        let before = history, now = clock(), delivered = await gateway.delivered()
+        // With notifications off, nothing was delivered.
+        guard await gateway.isAllowed() else { return }
+        let before = history, now = clock(), delivered = await gateway.delivered() + tapped
         for record in book.records {
             guard let plan = record.current, let last = record.lastChecked else { continue }
             history.addRegistered(plan, after: last, through: now, delivered: delivered)

@@ -44,6 +44,17 @@ actor FakeNotifications: NotificationGateway {
     func drop(where match: (String) -> Bool) { requests.removeAll { match($0.request.id) } }
 
     func isAllowed() async -> Bool { allowed }
+    /// What the person answers when asked, and how long that takes.
+    var answer: (allowed: Bool, seconds: Double)?
+    var questions = 0
+    func set(answer: (allowed: Bool, seconds: Double)) { allowed = false; self.answer = answer }
+    func askIfNeeded() async {
+        guard let answer else { return }
+        questions += 1
+        allowed = answer.allowed
+        clock.now += answer.seconds
+        self.answer = nil
+    }
     func add(_ request: ScheduledRequest) async throws {
         addCount += 1
         if let failAfter, addCount > failAfter { throw Refused() }

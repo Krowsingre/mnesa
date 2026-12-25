@@ -142,6 +142,9 @@ extension Reminder {
         return Int(endsAt.timeIntervalSince(first)) / intervalSeconds + 1
     }
 
+    /// How far a delivery may be from its due date and still belong to it.
+    var deliverySlack: TimeInterval { min(5, Double(intervalSeconds) / 2) }
+
     /// The latest alert at or before `now`, if the schedule had one after `earlier`.
     public func latestOccurrence(after earlier: Date, through now: Date) -> Date? {
         let first = due(after: earlier)

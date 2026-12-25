@@ -1,0 +1,98 @@
+import MnesaCore
+import UIKit
+import UserNotifications
+
+/// The real iPhone notifications.
+struct SystemNotifications: NotificationGateway {
+    private static let fingerprintKey = "fingerprint"
+    private var center: UNUserNotificationCenter { .current() }
+
+    func isAllowed() async -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
+
+    func askIfNeeded() async {
+        guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+    }
+
+    func add(_ request: ScheduledRequest) async throws {
+        // Its time came while the schedule was being set. The next one follows as planned.
+        guard request.isExpected(at: Date()) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = request.content.title
+        content.body = request.content.body
+        content.sound = request.content.sound == .standard ? .default : nil
+        content.interruptionLevel = request.content.interruption == .passive ? .passive : .active
+        content.userInfo = [Self.fingerprintKey: request.fingerprint]
+        try await center.add(UNNotificationRequest(identifier: request.id, content: content, trigger: Self.trigger(request.trigger)))
+    }
+
+    static func trigger(_ trigger: RequestTrigger) -> UNNotificationTrigger {
+        switch trigger {
+        case .every(let seconds):
+            return UNTimeIntervalNotificationTrigger(timeInterval: Double(seconds), repeats: true)
+        case .clock(let match):
+            return UNCalendarNotificationTrigger(dateMatching: match.components, repeats: true)
+        case .once(let date):
+            // Fixed to GMT, so a time zone change does not move it.
+            var gmt = Calendar(identifier: .gregorian)
+            gmt.timeZone = TimeZone(secondsFromGMT: 0)!
+            var parts = gmt.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            parts.calendar = gmt
+            parts.timeZone = gmt.timeZone
+            return UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        }
+    }
+
+    func pending() async -> [PendingAlert] {
+        await center.pendingNotificationRequests().map {
+            PendingAlert(id: $0.identifier, fingerprint: $0.content.userInfo[Self.fingerprintKey] as? String ?? "")
+        }
+    }
+
+    func delivered() async -> [DeliveredAlert] {
+        await center.deliveredNotifications().map { DeliveredAlert(requestID: $0.request.identifier, date: $0.date) }
+    }
+
+    func removePending(ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        // iOS removes them a moment later, and the free slots are counted right after this.
+        let removed = Set(ids)
+        for _ in 0..<20 {
+            if await !center.pendingNotificationRequests().contains(where: { removed.contains($0.identifier) }) { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    func removeDelivered(ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    /// The Stage 0 test app had the same bundle ID, so its alerts can still be waiting on a test phone.
+    func removeTestAppAlerts() async {
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { !$0.hasPrefix(ScheduledRequest.prefix) }
+        await removePending(ids: ids)
+    }
+}
+
+/// Hears about alerts that arrive while Mnesa is open and about alerts that are tapped.
+final class AlertReceiver: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    private let engine: ReminderEngine
+    init(engine: ReminderEngine) { self.engine = engine }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        // Mnesa shows its own banner on time. Behind Control Center or a call it cannot, so iOS does.
+        guard await UIApplication.shared.applicationState == .active else { return [.banner, .list, .sound] }
+        return notification.request.content.sound == nil ? [] : .sound
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await engine.confirm(DeliveredAlert(requestID: response.notification.request.identifier, date: response.notification.date))
+    }
+}

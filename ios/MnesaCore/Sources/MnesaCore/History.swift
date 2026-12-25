@@ -76,7 +76,7 @@ public struct HistoryLog: Codable, Equatable, Sendable {
         let ids = Set(plan.requests.map(\.id))
         let seen = delivered.filter { ids.contains($0.requestID) }.map(\.date)
         for _ in 0..<Self.limit where date > earlier {
-            let observed = seen.contains { abs($0.timeIntervalSince(date)) < min(5, Double(plan.reminder.intervalSeconds) / 2) }
+            let observed = seen.contains { abs($0.timeIntervalSince(date)) < plan.reminder.deliverySlack }
             add(HistoryEvent(plan.reminder, date: date, state: observed ? .observed : .unconfirmed))
             date -= Double(plan.reminder.intervalSeconds)
             if date <= plan.reminder.activatedAt { break }

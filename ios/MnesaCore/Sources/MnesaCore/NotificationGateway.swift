@@ -21,6 +21,8 @@ public struct DeliveredAlert: Equatable, Sendable {
 /// The only way the engine reaches iOS notifications.
 public protocol NotificationGateway: Sendable {
     func isAllowed() async -> Bool
+    /// Shows the system question the first time, and does nothing after that.
+    func askIfNeeded() async
     /// Adds a request, or replaces the pending one with the same ID.
     func add(_ request: ScheduledRequest) async throws
     /// What iOS really holds. An `add` that returned is not proof.
@@ -40,11 +42,12 @@ extension ScheduledRequest {
     }
 }
 
-/// Used until notifications are connected: nothing is scheduled, and the app says so.
+/// For previews and tests of the screens: nothing is scheduled, and the app says so.
 public struct NoNotifications: NotificationGateway {
     struct Unavailable: Error {}
     public init() {}
     public func isAllowed() async -> Bool { false }
+    public func askIfNeeded() async {}
     public func add(_ request: ScheduledRequest) async throws { throw Unavailable() }
     public func pending() async -> [PendingAlert] { [] }
     public func delivered() async -> [DeliveredAlert] { [] }

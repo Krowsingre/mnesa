@@ -255,4 +255,64 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(events.map(\.date), [at(10), at(5)])
         XCTAssertEqual(events.map(\.state), [.observed, .unconfirmed])
     }
+
+    func testAskingForPermissionDoesNotShiftTheSchedule() async throws {
+        let rig = await Rig()
+        await rig.phone.set(answer: (true, 25))
+        do { try await rig.save(draft(30, .minutes, title: " ")); XCTFail("saved without a title") } catch {}
+        let early = await rig.phone.questions
+        XCTAssertEqual(early, 0)
+        let plan = try await rig.save(draft(30, .minutes))
+        let fired = await rig.phone.firings(through: at(31))
+        XCTAssertEqual(plan.coverage, .endless)
+        XCTAssertEqual(plan.reminder.nextDue, nine.addingTimeInterval(1825))
+        XCTAssertEqual(fired, [plan.reminder.nextDue])
+    }
+
+    func testRefusedPermissionKeepsTheReminder() async throws {
+        let rig = await Rig()
+        await rig.phone.set(answer: (false, 2))
+        let plan = try await rig.save(draft(30, .minutes))
+        rig.clock.now = at(65)
+        await rig.engine.reconcile()
+        let events = await rig.engine.history.events
+        XCTAssertEqual(plan.coverage, .notAllowed)
+        XCTAssertEqual(events, [])
+    }
+
+    func testATappedAlertIsConfirmed() async throws {
+        var rig = await Rig()
+        let plan = try await rig.save(draft(30, .minutes)), id = plan.requests[0].id
+        rig.clock.now = at(65)
+        await rig.engine.reconcile()
+        await rig.engine.confirm(DeliveredAlert(requestID: id, date: at(60).addingTimeInterval(0.4)))
+        // The tap can also arrive before the files are read.
+        rig.engine = ReminderEngine(directory: rig.folder, files: rig.files, gateway: rig.phone, clock: { [clock = rig.clock] in clock.now })
+        rig.clock.now = at(91)
+        await rig.engine.confirm(DeliveredAlert(requestID: id, date: at(90)))
+        await rig.engine.start()
+        let events = await rig.engine.history.events
+        XCTAssertEqual(events.map(\.date), [at(90), at(60), at(30)])
+        XCTAssertEqual(events.map(\.state), [.observed, .observed, .unconfirmed])
+    }
+
+    func testALimitedReminderBecomesEndlessWhenItIsDue() async throws {
+        let rig = await Rig()
+        let first = try await rig.save(draft(7, .minutes))
+        rig.clock.now = at(4)
+        _ = try await rig.engine.perform(.toggle(first.reminder.id))
+        _ = try await rig.engine.perform(.toggle(first.reminder.id), resolution: .limitedCoverage)
+        await rig.engine.becomeEndlessIfPossible(first.reminder.id)
+        var plan = await rig.engine.records[0].current!
+        guard case .limited = plan.coverage else { return XCTFail("\(plan.coverage)") }
+        rig.clock.now = at(7).addingTimeInterval(0.01)
+        await rig.engine.becomeEndlessIfPossible(first.reminder.id)
+        plan = await rig.engine.records[0].current!
+        let ids = await rig.ids(), fired = await rig.phone.firings(through: at(22)), highest = await rig.phone.highest
+        XCTAssertEqual(plan.coverage, .endless)
+        XCTAssertEqual(ids, Set(plan.requests.map(\.id)))
+        XCTAssertEqual(ids.count, 1)
+        XCTAssertEqual(fired, [at(14), at(21)])
+        XCTAssertLessThanOrEqual(highest, 64)
+    }
 }
