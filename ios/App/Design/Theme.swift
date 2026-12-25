@@ -42,6 +42,12 @@ extension Animation {
     static func cssEase(_ seconds: Double) -> Animation { .timingCurve(0.25, 0.1, 0.25, 1, duration: seconds) }
 }
 
+/// Runs a change with an entrance animation, unless animations are switched off.
+@MainActor
+func animated(_ animation: Animation, _ change: () -> Void) {
+    withAnimation(UIView.areAnimationsEnabled ? animation : nil, change)
+}
+
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

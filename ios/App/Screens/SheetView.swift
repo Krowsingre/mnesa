@@ -46,7 +46,7 @@ struct SheetView: View {
             }
         }
         .ignoresSafeArea(.container)
-        .onAppear { withAnimation(.cssEaseOut(0.22)) { hasArrived = true } }
+        .onAppear { animated(.cssEaseOut(0.22)) { hasArrived = true } }
     }
 
     /// Each sheet starts at the top, without a second entrance.

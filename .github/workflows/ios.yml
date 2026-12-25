@@ -17,9 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         image: [macos-26-intel]
-        task: [compare, use]
+        task: [compare393, compare375, compare430, use]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
+    env: {TASK: "${{ matrix.task }}"}
     defaults:
       run: {working-directory: ios}
     steps:
@@ -39,16 +40,16 @@ jobs:
         timeout-minutes: 10
         run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
       - name: Compare with the prototype
-        if: matrix.task == 'compare'
+        if: startsWith(matrix.task, 'compare')
         timeout-minutes: 14
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:ParityTests/ParityTests/${TASK/compare/testCompare} -parallel-testing-enabled NO | grep -vE '^    (cd|export|builtin)' | tail -n 120
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.task == 'compare'
-        with: {name: "parity-${{ matrix.image }}", path: ios/build/parity}
+        if: always() && startsWith(matrix.task, 'compare')
+        with: {name: "parity-${{ matrix.task }}", path: ios/build/parity}
       - name: Print small copies
-        if: always() && matrix.task == 'compare'
+        if: always() && startsWith(matrix.task, 'compare')
         run: python3 ../.github/print_images.py build/parity
       - name: Use the app
         if: always() && matrix.task == 'use'

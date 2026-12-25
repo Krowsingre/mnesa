@@ -46,7 +46,7 @@ struct EditorView: View {
         TextField("Reminder", text: limited($model.draft.title, ReminderDraft.titleLimit), prompt: prompt("What should I remind you about?"))
             .submitLabel(.done)
             .type(16)
-            .fieldBox(isFocused: focus == .title)
+            .fieldBox(isFocused: focus == .title) { focus = .title }
             .focused($focus, equals: .title)
             .accessibilityLabel("Reminder")
 
@@ -54,12 +54,12 @@ struct EditorView: View {
         TextField("Notification message", text: limited($model.draft.message, ReminderDraft.messageLimit), prompt: prompt("Add a message (optional)"), axis: .vertical)
             .lineLimit(2...)
             .type(16)
-            .fieldBox(isFocused: focus == .message)
+            .fieldBox(isFocused: focus == .message) { focus = .message }
             .focused($focus, equals: .message)
             .accessibilityLabel("Notification message")
 
         FieldLabel("Repeat every").padding(.top, 24).accessibilityHidden(true)
-        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: $model.draft.intervalUnit, isFocused: focus == .interval)
+        SpanRow(label: "Repeat every", count: $model.draft.intervalCount, unit: $model.draft.intervalUnit, isFocused: focus == .interval) { focus = .interval }
             .focused($focus, equals: .interval)
 
         FieldLabel("Duration").padding(.top, 20)
@@ -68,7 +68,7 @@ struct EditorView: View {
             if model.draft.durationCount == nil { model.draft.durationCount = 8 }
         }
         if model.draft.hasDuration {
-            SpanRow(label: "Duration", count: $model.draft.durationCount, unit: $model.draft.durationUnit, isFocused: focus == .duration)
+            SpanRow(label: "Duration", count: $model.draft.durationCount, unit: $model.draft.durationUnit, isFocused: focus == .duration) { focus = .duration }
                 .focused($focus, equals: .duration)
                 .padding(.top, 10)
         }
@@ -140,6 +140,7 @@ private struct SpanRow: View {
     @Binding var count: Int?
     @Binding var unit: TimeUnit
     var isFocused: Bool
+    var setFocus: () -> Void
 
     var body: some View {
         WidthSplit(spacing: 9, first: 0.3) {
@@ -147,7 +148,7 @@ private struct SpanRow: View {
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
                 .type(16, tabular: true)
-                .fieldBox(isFocused: isFocused)
+                .fieldBox(isFocused: isFocused, setFocus)
                 .accessibilityLabel(label)
             Menu {
                 Picker("\(label) unit", selection: $unit) {
@@ -157,7 +158,7 @@ private struct SpanRow: View {
                 Text(unit.title).type(16)
                     .foregroundStyle(Color.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .fieldBox(isFocused: false)
+                    .fieldBox()
                     .overlay(alignment: .trailing) {
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.ink).padding(.trailing, 14).accessibilityHidden(true)
@@ -193,9 +194,15 @@ private struct WidthSplit: Layout {
 }
 
 private extension View {
-    func fieldBox(isFocused: Bool) -> some View {
-        padding(15)
+    /// A tap anywhere in the box starts editing, not only on the text.
+    @ViewBuilder func fieldBox(isFocused: Bool = false, _ setFocus: (() -> Void)? = nil) -> some View {
+        let field = padding(15)
             .box(.field, radius: 14, border: isFocused ? Color(hex: 0xB2E7D188) : .white(6))
             .tint(Color.mint)
+        if let setFocus {
+            field.contentShape(Rectangle()).onTapGesture(perform: setFocus)
+        } else {
+            field
+        }
     }
 }

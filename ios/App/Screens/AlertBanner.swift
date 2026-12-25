@@ -31,12 +31,14 @@ struct AlertBanner: View {
         .box(Color(hex: 0x343B3CF5), radius: 24, border: .white(23))
         .compositingGroup()
         .shadow(color: .black.opacity(1 / 3), radius: 20, y: 12)
+        // The fill is slightly see-through, so what lies behind it is blurred.
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .circular))
         .padding(.horizontal, 12)
         .offset(y: hasArrived || reduceMotion ? 0 : -30)
         .opacity(hasArrived ? 1 : 0)
         .accessibilityElement(children: .contain)
         .onAppear {
-            withAnimation(.cssEaseOut(0.22)) { hasArrived = true }
+            animated(.cssEaseOut(0.22)) { hasArrived = true }
             AccessibilityNotification.Announcement("\(alert.title). \(alert.message)").post()
         }
         .task {

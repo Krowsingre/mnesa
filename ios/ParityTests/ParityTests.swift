@@ -106,30 +106,35 @@ final class ParityTests: XCTestCase {
     static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let output = root.appending(path: "ios/build/parity")
 
-    func testCaptureEveryScreen() async throws {
+    func testCompare393() async throws { try await capture(CGSize(width: 393, height: 852)) }
+    func testCompare375() async throws { try await capture(CGSize(width: 375, height: 667)) }
+    func testCompare430() async throws { try await capture(CGSize(width: 430, height: 932)) }
+
+    private func capture(_ size: CGSize) async throws {
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         UIView.setAnimationsEnabled(false)
-        for size in [CGSize(width: 393, height: 852), CGSize(width: 375, height: 667), CGSize(width: 430, height: 932)] {
-            let folder = Self.output.appending(path: "\(Int(size.width))")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let window = UIWindow(windowScene: windowScene)
-            window.frame = CGRect(origin: .zero, size: size)
-            window.overrideUserInterfaceStyle = .dark
-            window.isHidden = false
-            var boxes: [String: Any] = [:]
-            for scene in scenes where scene.allSizes || size.width == 393 {
-                if let script = scene.web {
-                    let web = try await prototype(size, in: window, script)
-                    boxes[scene.name] = try await web.evaluateJavaScript(Self.measure)
-                    try await save(window, folder.appending(path: "\(scene.name)-web.png"))
-                }
-                try await native(size, in: window, scene)
-                try await save(window, folder.appending(path: "\(scene.name)-app.png"))
-                print("captured \(Int(size.width)) \(scene.name)", Date())
+        let folder = Self.output.appending(path: "\(Int(size.width))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let window = UIWindow(windowScene: windowScene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.overrideUserInterfaceStyle = .dark
+        window.isHidden = false
+        // The browser engine draws nothing useful the first time.
+        _ = try await prototype(size, in: window, "")
+        try await Task.sleep(for: .seconds(3))
+        var boxes: [String: Any] = [:]
+        for scene in scenes where scene.allSizes || size.width == 393 {
+            if let script = scene.web {
+                let web = try await prototype(size, in: window, script)
+                boxes[scene.name] = try await web.evaluateJavaScript(Self.measure)
+                try await save(window, folder.appending(path: "\(scene.name)-web.png"))
             }
-            try JSONSerialization.data(withJSONObject: boxes, options: .sortedKeys).write(to: folder.appending(path: "boxes.json"))
-            window.isHidden = true
+            try await native(size, in: window, scene)
+            try await save(window, folder.appending(path: "\(scene.name)-app.png"))
+            print("captured \(Int(size.width)) \(scene.name)", Date())
         }
+        try JSONSerialization.data(withJSONObject: boxes, options: .sortedKeys).write(to: folder.appending(path: "boxes.json"))
+        window.isHidden = true
     }
 
     private func save(_ window: UIWindow, _ url: URL) async throws {
@@ -192,7 +197,7 @@ final class ParityTests: XCTestCase {
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
         window.rootViewController = controller
-        try await Task.sleep(for: .milliseconds(900))
+        try await Task.sleep(for: .milliseconds(600))
         if scene.name.hasSuffix("-end") || ["new-duration", "error"].contains(scene.name) {
             let scrolls = Self.scrollViews(controller.view)
             if let scroll = scene.name == "home-end" ? scrolls.first : scrolls.last {
