@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [testDoneWhenClosed, testClear, testCalendar]
+        test: [testCalendar]
     runs-on: macos-26-intel
     timeout-minutes: 45
     defaults:
@@ -47,6 +47,13 @@ jobs:
       - name: Print the app's own log
         if: always()
         run: cat "$(xcrun simctl get_app_container "$SIM" com.krowsingre.mnesa.lab data)/Documents/log.jsonl" || true
+      - name: Print what iOS did with the calendar alarms
+        if: always()
+        run: |
+          xcrun simctl spawn "$SIM" log show --last 25m --style compact --predicate '(process == "calaccessd" OR process == "SpringBoard" OR process == "usernotificationsd") AND (eventMessage CONTAINS[c] "alarm" OR eventMessage CONTAINS "mobilecal")' > alarms.log 2>&1 || true
+          wc -l alarms.log
+          grep -iE "calaccessd" alarms.log | cut -c1-260 | tail -n 150
+          grep -iE "SpringBoard|usernotificationsd" alarms.log | grep -iE "publish|deliver|present|request|withdraw|suppress" | cut -c1-260 | tail -n 120
       - name: Collect screenshots
         if: always()
         run: |

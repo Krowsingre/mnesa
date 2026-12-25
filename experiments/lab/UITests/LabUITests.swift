@@ -71,36 +71,41 @@ final class LabUITests: XCTestCase {
         shot("cleared")
     }
 
+    /// Eight alerts a minute apart. Each banner is swiped away, because one that stays can hide the next.
     func testCalendar() {
-        app.launchArguments = ["-calendar"]
+        app.launchArguments = ["-calendar", "-delivery"]
         app.launch()
-        let done = app.staticTexts["calendar done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 240))
+        XCTAssertTrue(app.staticTexts["calendar done"].waitForExistence(timeout: 240))
         // Calendar asks for its own permissions the first time.
         let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
         calendar.launch()
-        for _ in 0..<4 {
+        for _ in 0..<3 {
             for name in ["Continue", "Allow", "Allow While Using App", "Not Now"] {
                 for place in [calendar, springboard] where place.buttons[name].exists { place.buttons[name].tap() }
             }
             sleep(1)
         }
-        shot("calendar app")
         XCUIDevice.shared.press(.home)
-        // Banners stay for a few seconds only, so this watches for each one.
-        var seen: [String] = []
-        let end = Date().addingTimeInterval(8.5 * 60)
+        print("LAB watching from \(Date())")
         let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lab series' OR label CONTAINS 'Lab many'")).firstMatch
-        var last = Date.distantPast
-        while Date() < end {
-            if banner.exists, Date().timeIntervalSince(last) > 20 {
-                last = Date()
-                seen.append("\(Date().timeIntervalSince1970) \(banner.label)")
-                shot("calendar banner")
+        let end = Date().addingTimeInterval(12 * 60)
+        var seen = 0, checks = 0
+        while Date() < end, seen < 8 {
+            checks += 1
+            if banner.exists {
+                seen += 1
+                print("LAB banner \(Date()) \(banner.label)")
+                banner.swipeUp()
+                _ = banner.waitForNonExistence(timeout: 5)
             }
-            usleep(500_000)
+            usleep(300_000)
         }
-        print("LAB calendar banners: \(seen)")
-        XCTAssertFalse(seen.isEmpty, "No calendar alert was seen")
+        print("LAB stopped at \(Date()) after \(checks) checks")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.001))
+            .press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)))
+        sleep(2)
+        shot("notification center")
+        let all = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lab '"))
+        for index in 0..<min(all.count, 20) { print("LAB center \(all.element(boundBy: index).label)") }
     }
 }

@@ -135,6 +135,7 @@ enum CalendarProbe {
             return result.sorted()
         }
 
+        if !ProcessInfo.processInfo.arguments.contains("-delivery") {
         measure("16 daily series for a year") {
             let target = try calendar("Lab series")
             let end = phone.date(byAdding: .day, value: 365, to: day)!
@@ -176,12 +177,13 @@ enum CalendarProbe {
                         "last": read.first?.alarms?.map(\.relativeOffset).max() ?? -1]
             }
         }
+        }
         measure("delivery") {
             for calendar in store.calendars(for: .event) where calendar.title.hasPrefix("Lab") { try? store.removeCalendar(calendar, commit: true) }
             let target = try calendar("Lab delivery")
-            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 180)
-            // Three series a minute apart, and one event whose three alarms are a minute apart.
-            for index in 0..<3 {
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 240)
+            // Five series a minute apart, then one event whose three alarms are a minute apart.
+            for index in 0..<5 {
                 let event = EKEvent(eventStore: store)
                 event.calendar = target
                 event.title = "Lab series \(index)"
@@ -196,7 +198,7 @@ enum CalendarProbe {
             event.title = "Lab many alarms"
             event.startDate = start
             event.endDate = start.addingTimeInterval(60)
-            for index in 3..<6 { event.addAlarm(EKAlarm(relativeOffset: Double(index) * 60)) }
+            for index in 5..<8 { event.addAlarm(EKAlarm(relativeOffset: Double(index) * 60)) }
             event.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 2)))
             try store.save(event, span: .futureEvents, commit: true)
             return ["start": start.timeIntervalSince1970]
