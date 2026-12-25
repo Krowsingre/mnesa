@@ -1,0 +1,54 @@
+name: Scheduling lab
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["experiments/lab/App/**", "experiments/lab/UITests/**", "experiments/lab/Lab.xcodeproj/**", .github/workflows/lab.yml]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testDoneInBackground, testDoneWhenTerminated, testClear, testCalendar]
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    defaults:
+      run: {working-directory: experiments/lab}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -q --break-system-packages pillow
+      - name: Build
+        run: |
+          set -o pipefail
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE" && xcodebuild -version
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS-26' in k for x in d[k] if x['name']=='iPhone 17 Pro Max'][-1])")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          (xcrun simctl boot "$ID" || true) &
+          xcodebuild build-for-testing -project Lab.xcodeproj -scheme Lab -destination "id=$ID" -derivedDataPath build/derived > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -n 15 build.log; exit 1; }
+      - name: Start the simulator
+        timeout-minutes: 10
+        run: |
+          xcrun simctl bootstatus "$SIM" -b | tail -n 5
+          xcrun simctl install "$SIM" build/derived/Build/Products/Debug-iphonesimulator/Lab.app
+          xcrun simctl privacy "$SIM" grant calendar com.krowsingre.mnesa.lab
+      - name: Test
+        timeout-minutes: 20
+        run: |
+          run() { rm -rf build/lab.xcresult; xcodebuild test-without-building -project Lab.xcodeproj -scheme Lab -destination "id=$SIM" -derivedDataPath build/derived -only-testing:LabUITests/LabUITests/${{ matrix.test }} -parallel-testing-enabled NO -resultBundlePath build/lab.xcresult > lab.log 2>&1; }
+          STATUS=0; run || STATUS=$?
+          if grep -q "failed to initialize for UI testing" lab.log; then
+            xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
+            STATUS=0; run || STATUS=$?
+          fi
+          grep -vE "^    t = " lab.log | tail -n 220 | cut -c1-1500
+          exit $STATUS
+      - name: Print the app's own log
+        if: always()
+        run: cat "$(xcrun simctl get_app_container "$SIM" com.krowsingre.mnesa.lab data)/Documents/log.jsonl" || true
+      - name: Collect screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/lab.xcresult --output-path build/lab || true
+          python3 ../../.github/print_images.py build/lab || true
