@@ -55,7 +55,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult | tail -n 60
+          xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log || { grep -E 'error:|passed|failed' ui.log | cut -c1-900; exit 1; }
       - name: Collect screenshots
         if: always() && matrix.task == 'use'
         run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/ui || true

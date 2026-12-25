@@ -36,6 +36,8 @@ struct SheetView: View {
                 .frame(height: height)
                 .background(Color.sheet)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular))
+                // Fills the corners around the rounded keyboard.
+                .background(alignment: .bottom) { Color.sheet.frame(height: 400).offset(y: 400) }
                 .offset(y: hasArrived || reduceMotion ? 0 : height * 0.2)
                 .opacity(hasArrived ? 1 : 0.45)
                 .accessibilityElement(children: .contain)
