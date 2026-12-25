@@ -42,7 +42,7 @@ final class ParityTests: XCTestCase {
             Scene(name: "one", web: "items=items.slice(0,1);render()") { $0.reminders = [$0.reminders[0]] },
             Scene(name: "long", web: "items[0].title='\(Self.long)';items[0].next=Date.now()+3*86400000;items[1].paused=items[2].paused=true;items[1].end+=3*86400000;render()") { m in
                 m.reminders[0].title = Self.long
-                m.reminders[0].nextDue += 3 * 86_400
+                m.reminders[0].nextDue = Samples.now.addingTimeInterval(3 * 86_400)
                 m.reminders[1].isPaused = true; m.reminders[2].isPaused = true
                 m.reminders[1].endsAt! += 3 * 86_400
             },
