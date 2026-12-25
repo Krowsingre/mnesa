@@ -63,10 +63,10 @@ final class MnesaUITests: XCTestCase {
         type("Soon", into: title)
         let count = app.textFields["Repeat every"]
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "8")
+        count.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "6")
         app.buttons["Repeat every unit"].tap()
         app.buttons["Seconds"].tap()
-        XCTAssertEqual(count.value as? String, "8")
+        XCTAssertEqual(count.value as? String, "6")
         screenshot("seconds")
         app.buttons["Save"].tap()
         allowNotifications()
@@ -126,9 +126,11 @@ final class MnesaUITests: XCTestCase {
 
     /// On a busy machine the first tap can come before the sheet has settled.
     private func type(_ text: String, into field: XCUIElement) {
-        for _ in 0..<3 {
+        let hasFocus = NSPredicate { object, _ in (object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool == true }
+        for attempt in 1...4 {
             field.tap()
-            if app.keyboards.firstMatch.waitForExistence(timeout: 8) { break }
+            if XCTWaiter().wait(for: [expectation(for: hasFocus, evaluatedWith: field)], timeout: 8) == .completed { break }
+            print("error: tap \(attempt) did not focus the field, trying again")
         }
         field.typeText(text)
     }
