@@ -2,7 +2,7 @@ name: Mnesa TestFlight
 # Bump ios/TESTFLIGHT to upload a new build.
 on:
   push:
-    branches: [claude/project-thread-xfh9p8]
+    branches: ["claude/**"]
     paths: [ios/TESTFLIGHT]
 permissions:
   contents: read

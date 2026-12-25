@@ -1,8 +1,8 @@
 name: iPhone app
 on:
   push:
-    branches: [claude/project-thread-xfh9p8]
-    paths: [ios/**, .github/workflows/ios.yml]
+    branches: ["claude/**"]
+    paths: ["ios/**", "!ios/TESTFLIGHT", "!ios/README.md", .github/workflows/ios.yml]
 permissions:
   contents: read
 jobs:
