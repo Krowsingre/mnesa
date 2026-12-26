@@ -18,6 +18,8 @@ import UserNotifications
                 if arguments.contains("-alerts") { await Alerts.start(); status = "alerts set" }
                 if arguments.contains("-weeks") { await Weeks.probe(); status = "weeks set" }
                 if arguments.contains("-days") { await Weeks.days(); status = "days set" }
+                if arguments.contains("-journey") { await Weeks.journey(); status = "journey set" }
+                if arguments.contains("-arrived") { await Weeks.arrivals(); status = "watching" }
                 if arguments.contains("-calendar") { await CalendarProbe.run(); status = "calendar done" }
             }
             // Ends the app the way iOS does when it needs the memory: the process is simply gone.

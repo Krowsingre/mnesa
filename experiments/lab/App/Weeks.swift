@@ -107,4 +107,34 @@ enum Weeks {
         Log.add(["event": "days", "allowed": allowed, "start": text(start)])
         await report()
     }
+
+    /// Set on one side of the world, for clock times that come soon on the other side. Only a request that follows the phone's clock can arrive after the journey.
+    static func journey() async {
+        _ = await allow()
+        let there = TimeZone(identifier: "Asia/Tokyo")!, now = Date()
+        for wait in stride(from: 10, through: 18, by: 4) {
+            var wall = Calendar(identifier: .gregorian)
+            wall.timeZone = there
+            let time = wall.dateComponents([.hour, .minute], from: now.addingTimeInterval(Double(wait * 60)))
+            func calendar(_ zone: TimeZone) -> Calendar {
+                var result = calendar(startingOn: now, zone)
+                // Tokyo is a day ahead for part of the day. This week holds today in both places.
+                result.firstWeekday = (result.firstWeekday + 4) % 7 + 1
+                return result
+            }
+            await add("\(wait) following calendar", week(of: now, calendar(.autoupdatingCurrent), hour: time.hour, minute: time.minute, pinned: false))
+            await add("\(wait) fixed calendar", week(of: now, calendar(TimeZone(identifier: TimeZone.current.identifier)!), hour: time.hour, minute: time.minute, pinned: false))
+            await add("\(wait) following zone", { var parts = week(of: now, calendar(.autoupdatingCurrent), hour: time.hour, minute: time.minute, pinned: false); parts.timeZone = .autoupdatingCurrent; return parts }())
+            await add("\(wait) no calendar", { var parts = week(of: now, .current, hour: time.hour, minute: time.minute, pinned: false); parts.calendar = nil; return parts }())
+            await add("\(wait) every day", DateComponents(hour: time.hour, minute: time.minute, second: 0))
+        }
+        Log.add(["event": "journey", "zone": TimeZone.current.identifier])
+        await report()
+    }
+
+    static func arrivals() async {
+        Log.add(["event": "look", "zone": TimeZone.current.identifier])
+        await report()
+        for arrived in await UNUserNotificationCenter.current().deliveredNotifications().sorted(by: { $0.date < $1.date }) { Log.add(["event": "delivered", "id": arrived.request.identifier, "time": text(arrived.date)]) }
+    }
 }
