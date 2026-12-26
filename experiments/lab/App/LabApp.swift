@@ -16,6 +16,8 @@ import UserNotifications
             .task {
                 let arguments = ProcessInfo.processInfo.arguments
                 if arguments.contains("-alerts") { await Alerts.start(); status = "alerts set" }
+                if arguments.contains("-weeks") { await Weeks.probe(); status = "weeks set" }
+                if arguments.contains("-days") { await Weeks.days(); status = "days set" }
                 if arguments.contains("-calendar") { await CalendarProbe.run(); status = "calendar done" }
             }
             // Ends the app the way iOS does when it needs the memory: the process is simply gone.
@@ -47,6 +49,11 @@ final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterD
         Alerts.registerCategory()
         Log.add(["event": "launch", "state": application.applicationState.rawValue])
         return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        Log.add(["event": "arrived", "id": notification.request.identifier, "time": Weeks.text(notification.date)])
+        done([.list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

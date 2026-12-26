@@ -71,6 +71,18 @@ final class LabUITests: XCTestCase {
         shot("cleared")
     }
 
+    /// Alerts that repeat inside one week only. The app stays open across the end of that week and logs each arrival.
+    func testWeeks() {
+        app.launchArguments = ["-weeks"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["weeks set"].waitForExistence(timeout: 90))
+        sleep(9 * 60)
+        app.terminate()
+        app.launchArguments = ["-days"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["days set"].waitForExistence(timeout: 90))
+    }
+
     /// Eight alerts a minute apart. Each banner is swiped away, because one that stays can hide the next.
     func testCalendar() {
         app.launchArguments = ["-calendar", "-delivery"]
