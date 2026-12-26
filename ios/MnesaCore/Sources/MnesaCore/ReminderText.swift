@@ -113,8 +113,13 @@ public struct ReminderText: Sendable {
         time(calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date(timeIntervalSince1970: 1_798_102_800)) ?? Date())
     }
 
-    public func coverage(through date: Date, now: Date) -> String {
-        "Scheduled through \(when(date, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
+    /// The promised last alert, and the later one that holds while no other reminder needs the room.
+    public func reach(_ date: Date, _ further: Date?, now: Date) -> String {
+        when(date, now: now) + (further.map { ", or \(when($0, now: now)) if no other reminder needs the room" } ?? "")
+    }
+
+    public func coverage(through date: Date, reach further: Date? = nil, now: Date) -> String {
+        "Scheduled through \(reach(date, further, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
     }
 }
 

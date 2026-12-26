@@ -23,10 +23,18 @@ public struct ClockMatch: Codable, Equatable, Hashable, Sendable {
     public var second: Int
     /// Follows the phone's clock through clock changes and time zones, so it can never enter the down time.
     public var isLocal: Bool?
+    /// Repeats only inside this week. Nil repeats forever.
+    public var week: WeekMatch?
 
     public var components: DateComponents {
         var result = DateComponents()
-        if isLocal != true {
+        if let week {
+            let zone = week.offset.flatMap { TimeZone(secondsFromGMT: $0) }
+            result.calendar = WeekMatch.calendar(firstWeekday: week.firstWeekday, zone: zone ?? .autoupdatingCurrent)
+            result.timeZone = zone
+            result.yearForWeekOfYear = week.year
+            result.weekOfYear = week.number
+        } else if isLocal != true {
             result.calendar = Self.gmt
             result.timeZone = Self.gmt.timeZone
         }
@@ -64,17 +72,20 @@ public struct ScheduledRequest: Codable, Equatable, Identifiable, Sendable {
         id.hasPrefix(prefix) ? id.dropFirst(prefix.count).split(separator: ".").first.flatMap { UUID(uuidString: String($0)) } : nil
     }
 
-    /// Only for one-shot alerts.
-    var fireDate: Date { if case .once(let date) = trigger { date } else { .distantPast } }
+    /// The only alert, or the last one of a request that ends by itself. The distant past for one without an end.
+    var fireDate: Date {
+        switch trigger {
+        case .once(let date): date
+        case .clock(let match): match.week?.last ?? .distantPast
+        case .every: .distantPast
+        }
+    }
 
     /// iOS may be delivering it at this moment, so it must not be removed.
     func isArriving(at now: Date) -> Bool { fireDate <= now && fireDate > now.addingTimeInterval(-5) }
 
-    /// One-shot alerts leave the pending list when they fire, so a missing one is only a fault before its date.
-    public func isExpected(at now: Date) -> Bool {
-        if case .once(let date) = trigger { return date > now }
-        return true
-    }
+    /// Requests with an end leave the pending list after their last alert, so a missing one is only a fault before that.
+    public func isExpected(at now: Date) -> Bool { fireDate == .distantPast || fireDate > now }
 }
 
 public enum Coverage: Codable, Equatable, Sendable {
@@ -108,6 +119,13 @@ public struct SchedulePlan: Codable, Equatable, Sendable {
         if case .limited(let through) = coverage, case .once(let date) = request.trigger { return date > through }
         return false
     }
+    /// Its requests end by themselves instead of repeating forever.
+    var isPacked: Bool { requests.contains { if case .clock(let match) = $0.trigger { match.week != nil } else { false } } }
+    /// The last alert that is set but not promised, because another reminder may need the room.
+    public var reach: Date? {
+        guard case .limited(let through) = coverage, let last = requests.last?.fireDate, last > through else { return nil }
+        return last
+    }
     /// Every request follows the phone's clock.
     var isLocal: Bool {
         !requests.isEmpty && requests.allSatisfy { if case .clock(let match) = $0.trigger { match.isLocal == true } else { $0.followsClock == true } }
@@ -119,6 +137,8 @@ public struct ScheduleChoice: Equatable, Sendable {
     public var restart: SchedulePlan?
     /// Keeps the exact times and needs Mnesa to add alerts now and then. Nil when there is no room at all.
     public var limited: SchedulePlan?
+    /// How far the limited schedule gets while no other reminder needs the room. Nil when that is no further.
+    public var reach: Date?
 }
 
 public enum PlanResult: Equatable, Sendable {
@@ -151,7 +171,11 @@ public struct SchedulePlanner: Sendable {
         }
         let free = max(0, Self.usable - slotsUsedByOthers)
         if let total = reminder.remainingCount(at: now) {
-            // One request for each alert ends by itself.
+            // One request for each alert ends by itself. From half of the room on, weekly requests may do the same with fewer.
+            let isShort = total <= Self.share(of: free)
+            if !isShort, let end = reminder.endsAt, let triggers = packed(reminder, now: now, through: end, budget: min(free, total - 1)) {
+                return .ready(plan(reminder, triggers, now: now, coverage: .complete))
+            }
             if total <= free { return .ready(oneShots(reminder, now: now, count: total, coverage: .complete)) }
         } else if let plan = endless(reminder, next: next, now: now, free: free) {
             return .ready(plan)
@@ -164,7 +188,11 @@ public struct SchedulePlanner: Sendable {
             if restarted.nextDue != next { restart = endless(restarted, next: restarted.nextDue, now: now, free: free) }
         }
         let limited = limited(reminder, now: now, count: min(free, max(Self.share(of: free), keeping)))
-        return .needsChoice(ScheduleChoice(restart: restart, limited: limited))
+        var reach: Date?
+        if let limited, !limited.isPacked, case .limited(let through) = limited.coverage {
+            reach = reminder.occurrences(after: now, limit: free).last.flatMap { $0 > through ? $0 : nil }
+        }
+        return .needsChoice(ScheduleChoice(restart: restart, limited: limited, reach: reach))
     }
 
     /// Limited reminders are promised half of the room. They use the rest as well until another reminder needs it.
@@ -216,17 +244,23 @@ public struct SchedulePlanner: Sendable {
         return SchedulePlan(reminder: reminder, requests: requests(reminder, triggers), coverage: .endless, zone: Self.zone(at: now))
     }
 
-    /// The next alerts one by one, without promising the rest.
+    /// As far as `count` requests get, without promising the rest: in whole weeks, or alert by alert when that reaches further.
     public func limited(_ reminder: Reminder, now: Date, count: Int) -> SchedulePlan? {
         let dates = reminder.occurrences(after: now, limit: count)
         guard let last = dates.last else { return nil }
+        if let start = packedStart(reminder, now: now, budget: count), start.through > last {
+            return plan(reminder, start.triggers, now: now, coverage: .limited(through: start.through))
+        }
         let complete = reminder.remainingCount(at: now) == dates.count
         return oneShots(reminder, now: now, count: dates.count, coverage: complete ? .complete : .limited(through: last))
     }
 
     private func oneShots(_ reminder: Reminder, now: Date, count: Int, coverage: Coverage) -> SchedulePlan {
-        let triggers = reminder.occurrences(after: now, limit: count).map(RequestTrigger.once)
-        return SchedulePlan(reminder: reminder, requests: requests(reminder, triggers), coverage: coverage,
+        plan(reminder, reminder.occurrences(after: now, limit: count).map(RequestTrigger.once), now: now, coverage: coverage)
+    }
+
+    private func plan(_ reminder: Reminder, _ triggers: [RequestTrigger], now: Date, coverage: Coverage) -> SchedulePlan {
+        SchedulePlan(reminder: reminder, requests: requests(reminder, triggers), coverage: coverage,
                             zone: reminder.quiet == nil ? nil : Self.zone(at: now))
     }
 

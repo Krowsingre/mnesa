@@ -111,7 +111,7 @@ struct EditorView: View {
         guard let editing, !model.draft.changesTiming(of: editing, now: now) else { return hint }
         if model.coverage[editing.id] == .failed { return EngineError.scheduleLost.message }
         guard case .limited(let through) = model.coverage[editing.id] else { return hint }
-        return model.text.coverage(through: through, now: now)
+        return model.text.coverage(through: through, reach: model.reach[editing.id], now: now)
     }
 
     private var icons: some View {

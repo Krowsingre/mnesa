@@ -78,7 +78,20 @@ actor FakeNotifications: NotificationGateway {
 
     func put(_ request: ScheduledRequest, _ added: Date) { requests.append((request, added)) }
 
-    private func expire() { requests.removeAll { if case .once = $0.request.trigger { date($0.request) <= clock.now } else { false } } }
+    private func expire() { requests.removeAll {
+        switch $0.request.trigger {
+        case .once: date($0.request) <= clock.now
+        case .clock(let match): match.week != nil && next(match, after: clock.now) == nil
+        case .every: false
+        }
+    } }
+
+    private func next(_ match: ClockMatch, after date: Date) -> Date? {
+        var calendar = ClockMatch.gmt
+        if match.isLocal == true { calendar.timeZone = QuietHours.phoneZone() }
+        if let week = match.week { calendar = WeekMatch.calendar(firstWeekday: week.firstWeekday, zone: week.offset.map { TimeZone(secondsFromGMT: $0)! } ?? QuietHours.phoneZone()) }
+        return calendar.nextDate(after: date, matching: match.fields, matchingPolicy: .nextTime)
+    }
 
     private func date(_ request: ScheduledRequest) -> Date {
         guard request.followsClock == true, let zone = zones[request.id] else { return request.fireDate }
@@ -98,9 +111,7 @@ actor FakeNotifications: NotificationGateway {
                 while date <= end { if date > clock.now { dates.append(date) }; date += Double(seconds) }
             case .clock(let match):
                 var from = clock.now
-                var calendar = ClockMatch.gmt
-                if match.isLocal == true { calendar.timeZone = QuietHours.phoneZone() }
-                while let date = calendar.nextDate(after: from, matching: match.fields, matchingPolicy: .nextTime), date <= end {
+                while let date = next(match, after: from), date <= end {
                     dates.append(date)
                     from = date
                 }
@@ -114,6 +125,7 @@ extension ClockMatch {
     var fields: DateComponents {
         var result = DateComponents()
         result.weekday = weekday; result.hour = hour; result.minute = minute; result.second = second
+        result.yearForWeekOfYear = week?.year; result.weekOfYear = week?.number
         return result
     }
 }

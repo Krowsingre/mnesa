@@ -79,6 +79,35 @@ final class SystemNotificationTests: XCTestCase {
         }
     }
 
+    /// The requests of a long reminder with an end fire on all of its dates and on no others, by the simulator's own calendar.
+    func testRequestsThatEndWithTheirWeek() throws {
+        let now = Date()
+        for (count, unit, days, hasQuiet) in [(1, TimeUnit.hours, 7, true), (1, .hours, 21, true), (1, .hours, 30, false), (10, .minutes, 2, false), (90, .minutes, 7, false)] {
+            var d = draft(count, unit, for: Span(days, .days))
+            d.hasQuiet = hasQuiet
+            let reminder = try d.reminder(editing: nil, now: now), name = "\(count) \(unit) \(days)"
+            guard case .ready(let plan) = SchedulePlanner().plan(reminder, now: now, slotsUsedByOthers: 0) else { return XCTFail(name) }
+            XCTAssertEqual(plan.coverage, .complete, name)
+            var dates: [Date] = []
+            for request in plan.requests {
+                let trigger = try XCTUnwrap(SystemNotifications.trigger(request.trigger, followsClock: request.followsClock == true) as? UNCalendarNotificationTrigger)
+                var parts = trigger.dateComponents
+                let calendar = parts.calendar ?? .current
+                (parts.calendar, parts.timeZone) = (nil, nil)
+                var from = now, own: [Date] = []
+                while let next = calendar.nextDate(after: from, matching: parts, matchingPolicy: .nextTime) {
+                    own.append(next)
+                    from = next
+                    if !trigger.repeats { break }
+                }
+                XCTAssertEqual(trigger.nextTriggerDate(), own.first, name)
+                dates += own
+            }
+            print("CHECK \(name): \(plan.requests.count) requests, \(dates.count) alerts")
+            XCTAssertEqual(dates.sorted(), reminder.occurrences(after: now, limit: 3000), name)
+        }
+    }
+
     func testEveryChangeReachesNotificationCenter() async throws {
         let simple = try await save(draft(30, .minutes))
         XCTAssertEqual(simple.requests.count, 1)
@@ -91,7 +120,7 @@ final class SystemNotificationTests: XCTestCase {
         XCTAssertEqual(quick.requests.count, 16)
         await check("down time")
         // Too long to set at once: it takes the spare room and gives it back to the next reminder.
-        let long = draft(30, .minutes, for: Span(48, .hours))
+        let long = draft(7, .minutes, for: Span(12, .hours))
         guard case .needsChoice = try await engine.perform(.save(long, editing: nil)) else { return XCTFail("no choice") }
         guard case .done(let extended) = try await engine.perform(.save(long, editing: nil), resolution: .limitedCoverage) else { return XCTFail("not set") }
         XCTAssertEqual(extended.requests.count, 38)
@@ -102,6 +131,14 @@ final class SystemNotificationTests: XCTestCase {
         try await engine.delete(block.reminder.id)
         await check("room given back")
         try await engine.delete(extended.reminder.id)
+        // A week of hours with nights off, 112 alerts, in requests that end by themselves.
+        var week = draft(1, .hours, for: Span(7, .days))
+        week.hasQuiet = true
+        let whole = try await save(week)
+        XCTAssertEqual(whole.coverage, .complete)
+        XCTAssertLessThanOrEqual(whole.requests.count, 38)
+        await check("a week in full")
+        try await engine.delete(whole.reminder.id)
         let uneven = try await save(draft(7, .minutes))
         await check("uneven")
 

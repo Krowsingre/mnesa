@@ -201,10 +201,10 @@ struct ChoiceView: View {
             parts.append("Your iPhone cannot keep both the exact next time and no end date. Restart the interval to continue with no end. The next alert is then at \(model.text.when(first, now: now)).")
         } else {
             guard let limited = choice.limited, case .limited(let through) = limited.coverage else { return "" }
-            return "Mnesa can schedule your alerts through \(model.text.when(through, now: now)). Opening Mnesa or tapping Okay on an alert lets it schedule more. If you do neither before then, the alerts can stop."
+            return "Mnesa can schedule your alerts through \(model.text.reach(through, choice.reach, now: now)). Opening Mnesa or tapping Okay on an alert lets it schedule more. If you do neither before then, the alerts can stop."
         }
         if let limited = choice.limited, case .limited(let through) = limited.coverage {
-            parts.append("If you keep the exact time, alerts can stop after \(model.text.when(through, now: now)), unless you open Mnesa or tap Okay on an alert before then.")
+            parts.append("If you keep the exact time, alerts can stop after \(model.text.reach(through, choice.reach, now: now)), unless you open Mnesa or tap Okay on an alert before then.")
         }
         return parts.joined(separator: " ")
     }

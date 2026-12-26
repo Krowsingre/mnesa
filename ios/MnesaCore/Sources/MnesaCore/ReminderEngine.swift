@@ -375,7 +375,7 @@ public actor ReminderEngine {
         var plan = plan
         if plan.reminder.quiet != nil, let old = plan.zone, old != SchedulePlanner.zone(at: now), plan.isLocal {
             let zone = SchedulePlanner.zone(at: now)
-            if plan.requests.contains(where: { $0.followsClock == true }) {
+            if plan.isPacked || plan.requests.contains(where: { $0.followsClock == true }) {
                 // These were set with a clock change in mind, so only a journey moves them. That kept them out of the down time
                 // while Mnesa could not run. Now the reminder's own interval and end apply again.
                 if Self.offset(old, at: now) != Self.offset(zone, at: now) {
@@ -451,22 +451,28 @@ public actor ReminderEngine {
         guard book.records.contains(where: { if case .limited = $0.current?.coverage { $0.unfinished == nil } else { false } }),
               await gateway.isAllowed() else { return }
         let now = clock()
-        // With more room, one without an end can go on by itself after all.
+        // With more room or later weeks in reach, one can be set in full after all, or at least further ahead.
         for record in book.records {
-            guard let plan = record.current, case .limited = plan.coverage, plan.reminder.endsAt == nil else { continue }
+            guard let plan = record.current, case .limited(let through) = plan.coverage, plan.reminder.upcoming(at: now) != nil else { continue }
             var reminder = plan.reminder
             reminder.revision += 1
             let used = await slotsUsed(except: record.id, now: now)
-            if case .ready(let whole) = planner.plan(reminder, now: now, slotsUsedByOthers: used),
-               whole.requests.count <= max(SchedulePlanner.share(of: SchedulePlanner.usable - used), plan.needed(at: now).count) {
-                _ = try? await commit(whole, replacing: record)
+            let needed = plan.needed(at: now).count
+            switch planner.plan(reminder, now: now, slotsUsedByOthers: used, keeping: needed) {
+            case .ready(let whole):
+                if whole.requests.count <= max(SchedulePlanner.share(of: SchedulePlanner.usable - used), needed) { _ = try? await commit(whole, replacing: record) }
+            case .needsChoice(let choice):
+                // A day more is worth setting it again.
+                if let further = choice.limited, further.isPacked, case .limited(let date) = further.coverage, date.timeIntervalSince(through) >= 86_400 {
+                    _ = try? await commit(further, replacing: record)
+                }
             }
         }
 
         struct Share { var index: Int; var dates: [Date]; var promised: Int; var held = 0 }
         var room = SchedulePlanner.usable - (await slotsUsed(except: nil, now: now)), shares: [Share] = []
         for (index, record) in book.records.enumerated() {
-            guard let plan = record.current, case .limited(let through) = plan.coverage, plan.reminder.upcoming(at: now) != nil else { continue }
+            guard let plan = record.current, !plan.isPacked, case .limited(let through) = plan.coverage, plan.reminder.upcoming(at: now) != nil else { continue }
             let needed = plan.needed(at: now).count
             room += needed
             let dates = plan.reminder.occurrences(after: now, limit: SchedulePlanner.usable)
