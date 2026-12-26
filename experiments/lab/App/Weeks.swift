@@ -117,7 +117,7 @@ enum Weeks {
             wall.timeZone = there
             let time = wall.dateComponents([.hour, .minute], from: now.addingTimeInterval(Double(wait * 60)))
             func calendar(_ zone: TimeZone) -> Calendar {
-                var result = calendar(startingOn: now, zone)
+                var result = Self.calendar(startingOn: now, zone)
                 // Tokyo is a day ahead for part of the day. This week holds today in both places.
                 result.firstWeekday = (result.firstWeekday + 4) % 7 + 1
                 return result
