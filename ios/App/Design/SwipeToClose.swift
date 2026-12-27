@@ -21,6 +21,7 @@ struct SwipeToClose: UIViewRepresentable {
         var isEnabled = true
         var moved: (CGFloat) -> Void = { _ in }
         var ended: (CGFloat, CGFloat) -> Void = { _, _ in }
+        private var lastMove = 0.0
         private weak var scrollView: UIScrollView?
         private lazy var pull: UIPanGestureRecognizer = {
             let result = UIPanGestureRecognizer(target: self, action: #selector(pulled))
@@ -58,9 +59,15 @@ struct SwipeToClose: UIViewRepresentable {
                 // This touch moves the sheet, not its content.
                 scrollView?.panGestureRecognizer.isEnabled = false
                 scrollView?.panGestureRecognizer.isEnabled = true
+                lastMove = CACurrentMediaTime()
                 moved(distance)
-            case .changed: moved(distance)
-            case .ended: ended(distance, distance + pull.velocity(in: nil).y * 0.2)
+            case .changed:
+                lastMove = CACurrentMediaTime()
+                moved(distance)
+            case .ended:
+                // A finger that rested before it let go has no speed left, but iOS still reports the last one.
+                let speed = CACurrentMediaTime() - lastMove < 0.1 ? pull.velocity(in: nil).y : 0
+                ended(distance, distance + speed * 0.2)
             case .cancelled, .failed: ended(0, 0)
             default: break
             }

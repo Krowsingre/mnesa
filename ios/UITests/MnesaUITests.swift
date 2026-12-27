@@ -76,13 +76,22 @@ final class MnesaUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(cancel.isHittable)
         XCTAssertFalse(app.buttons["Heart icon"].isSelected)
-        // Further down the content, the same movement scrolls.
-        app.swipeUp()
         pull(from: app.buttons["None"], by: 100)
+        sleep(1)
+        XCTAssertTrue(cancel.isHittable, "A pull of 100 points closed the sheet")
+        // Further down the content, the same movement scrolls.
+        app.buttons["For a duration"].tap()
+        app.buttons["Every day"].tap()
+        app.swipeUp()
+        screenshot("scrolled")
+        let style = app.buttons["Banner"], before = style.frame.minY
+        pull(from: style, by: 60)
+        sleep(1)
+        screenshot("scrolled back")
         XCTAssertTrue(app.buttons["Save"].exists)
+        XCTAssertGreaterThan(style.frame.minY, before + 20, "The content did not scroll")
         // While typing, it puts the keyboard away first.
-        app.swipeDown()
-        if !cancel.exists { app.buttons["New reminder"].tap() }
+        for _ in 0..<3 where !heading.isHittable { pull(from: app, by: 150) }
         type("Tea", into: app.textFields["Reminder"])
         pull(from: heading, by: 300)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
