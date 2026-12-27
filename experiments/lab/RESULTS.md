@@ -55,3 +55,19 @@ The second run saw only one of three series and none of the many-alert event. Tw
 - **The store was overloaded.** The second run had just saved events with up to 960 alerts a day and failed to delete them. When an alert is due, Calendar wakes and searches for alerts in the next 31 seconds. With so many, that search was probably too late for the first two. This is likely, not proven, and it is a warning against putting very many alerts in Calendar.
 
 What a Calendar alert looks like: it comes from Calendar rather than Mnesa, is marked Time Sensitive, stayed on screen for over 4 minutes until the test ended, and shows the event's time.
+
+## 4. Requests that end by themselves (27 December 2026, simulator with iOS 26)
+
+A repeating clock request that names a week of a year fires only inside that week.
+
+| Question | Result |
+| --- | --- |
+| Every minute, in a week that ended at 23:42 | **Stopped exactly.** Alerts at 23:38, 23:39, 23:40 and 23:41, then none ([run](https://github.com/Krowsingre/mnesa/actions/runs/52023746075)) |
+| Every minute, in the week that began at 23:42 | **Started exactly.** 23:42, 23:43 and so on |
+| Can a week start on any weekday? | **Yes**, if the request brings its own calendar. The phone's region was set to start weeks on Monday |
+| Once a day for a week, across New Year | The simulator's calendar lists all 7 days and none after. Real delivery over 7 days was not watched |
+| A year and a month instead of a week | Fires once |
+| After changing the time zone (New York or GMT to Tokyo) | A request **without** its own calendar arrived on Tokyo time. One **with** its own calendar stayed on the old time ([run](https://github.com/Krowsingre/mnesa/actions/runs/52024182005)) |
+| After its last alert | iOS can go on listing the request, so Mnesa removes it |
+
+Not checked on an iPhone.

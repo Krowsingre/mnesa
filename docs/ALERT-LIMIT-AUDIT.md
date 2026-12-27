@@ -15,10 +15,12 @@ Mnesa is an iPhone app for recurring reminders. The owner needs alerts that arri
 An iPhone app cannot run code at a chosen time. It gives iOS notification requests in advance, and iOS delivers them. Three rules of that system conflict with the need:
 
 1. iOS keeps at most 64 waiting requests for the whole app.
-2. A request either fires once or repeats forever. It cannot have a start date, an end date or a gap.
+2. A request either fires once or repeats forever. It cannot have a start date, an end date or a gap. **Corrected on 27 December 2026: it can end with a week. See the note below.**
 3. iOS does not run the app when an alert is delivered, so the app cannot reliably remove or add requests at a given moment.
 
 So a schedule that must stop or pause by itself needs one request for every separate alert, or for every separate time of day. That uses up the 64. A schedule that uses one repeating request cannot stop or pause by itself.
+
+> **Correction, 27 December 2026.** A repeating request that names one week of one year (`yearForWeekOfYear` and `weekOfYear`) with a time of day fires on each day of that week and never again. The simulator (iOS 26) stopped such requests exactly at the end of their week. This was not known when this document was written, and it makes many long reminders with an end possible without opening the app. It has not been checked on an iPhone. See `experiments/lab/RESULTS.md`, part 4.
 
 ## What the owner needs
 
