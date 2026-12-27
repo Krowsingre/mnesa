@@ -6,7 +6,7 @@ from PIL import Image
 root, buffer = pathlib.Path(sys.argv[1]), io.BytesIO()
 with tarfile.open(fileobj=buffer, mode="w") as tar:
     for path in sorted(root.rglob("*")):
-        if path.suffix not in (".png", ".json"):
+        if path.suffix not in (".png", ".json", ".txt"):
             continue
         data, name = path.read_bytes(), str(path.relative_to(root))
         if path.suffix == ".png":

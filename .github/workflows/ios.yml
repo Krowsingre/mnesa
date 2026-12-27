@@ -21,7 +21,7 @@ jobs:
         task: ${{ fromJSON(contains(github.event.head_commit.message, '[compare]') && '["compare393", "compare375", "compare430", "use"]' || contains(github.event.head_commit.message, '[real]') && '["real"]' || '["use"]') }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
-    env: {TASK: "${{ matrix.task }}"}
+    env: {TASK: "${{ matrix.task }}", MESSAGE: "${{ github.event.head_commit.message }}"}
     defaults:
       run: {working-directory: ios}
     steps:
@@ -56,7 +56,9 @@ jobs:
         if: always() && matrix.task == 'use'
         timeout-minutes: 20
         run: |
-          run() { rm -rf build/ui.xcresult; xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log 2>&1; }
+          # "[only testName]" in the commit message runs a single test while working on it.
+          ONLY=$(grep -oE "\[only test[A-Za-z]+\]" <<< "$MESSAGE" | grep -oE "test[A-Za-z]+" | sed 's|^|/MnesaUITests/|' || true)
+          run() { rm -rf build/ui.xcresult; xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests$ONLY -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log 2>&1; }
           STATUS=0; run || STATUS=$?
           # Only a simulator that never started the tests gets a second chance. A failed test does not.
           if grep -q "failed to initialize for UI testing" ui.log; then

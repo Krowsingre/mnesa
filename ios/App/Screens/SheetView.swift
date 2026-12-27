@@ -10,12 +10,14 @@ struct SheetView: View {
     @State private var hasArrived = false
     @State private var footerHeight: CGFloat = 0
     @State private var hasKeyboard = false
+    /// How far a finger has pulled the sheet down.
+    @State private var pull: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
             let height = min(contentHeight + (isEditor ? footerHeight : 0), geometry.size.height * 0.94)
             ZStack(alignment: .bottom) {
-                Color.black.opacity(8 / 15)
+                Color.black.opacity(8 / 15 * (1 - min(1, pull / max(1, height))))
                     .ignoresSafeArea()
                     // While typing, a tap outside only puts the keyboard away.
                     .onTapGesture { if hasKeyboard { hideKeyboard() } else { model.sheet = nil } }
@@ -31,6 +33,7 @@ struct SheetView: View {
                             .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                             .onTapGesture(perform: hideKeyboard)
+                            .background(SwipeToClose(isEnabled: !hasKeyboard) { pull = $0 } ended: { release($0, $1, height) })
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                         }
                         .scrollIndicators(.hidden)
@@ -46,7 +49,7 @@ struct SheetView: View {
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .circular))
                 // Fills the corners around the rounded keyboard.
                 .background(alignment: .bottom) { Color.sheet.frame(height: 400).offset(y: 400) }
-                .offset(y: hasArrived || reduceMotion ? 0 : height * 0.2)
+                .offset(y: (hasArrived || reduceMotion ? 0 : height * 0.2) + pull)
                 .opacity(hasArrived ? 1 : 0.45)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
@@ -57,6 +60,16 @@ struct SheetView: View {
         .onAppear { animated(.cssEaseOut(0.22)) { hasArrived = true } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in hasKeyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in hasKeyboard = false }
+    }
+
+    /// Closes the sheet like Cancel does, or lets it return when the pull was short.
+    private func release(_ distance: CGFloat, _ predicted: CGFloat, _ height: CGFloat) {
+        guard distance > 20, predicted > min(160, height * 0.4) else { return animated(.cssEaseOut(0.22)) { pull = 0 } }
+        guard !reduceMotion, UIView.areAnimationsEnabled else { return model.sheet = nil }
+        let closing = identity
+        withAnimation(.cssEaseOut(0.18)) { pull = height } completion: {
+            if identity == closing { model.sheet = nil } else { pull = 0 }
+        }
     }
 
     private var isEditor: Bool { if case .editor = sheet { true } else { false } }
