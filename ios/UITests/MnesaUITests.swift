@@ -102,7 +102,10 @@ final class MnesaUITests: XCTestCase {
         // The place where iOS shows a banner. Looking the banner up again for a tap can take longer than it stays.
         let banner = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.115))
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kettle'")).firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 100), springboard.debugDescription)
+        // One look at the screen can take longer than a banner stays, so there are three alerts to see.
+        let start = Date()
+        XCTAssertTrue(alert.waitForExistence(timeout: 220), springboard.debugDescription)
+        print("CHECK the first alert was seen after \(Int(Date().timeIntervalSince(start))) s")
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = "delivered"
         picture.lifetime = .keepAlways
@@ -137,12 +140,12 @@ final class MnesaUITests: XCTestCase {
         XCTAssertNotEqual(app.state, .runningForeground)
         app.activate()
         expect(card, contains: "Paused")
-        let settings = app.buttons["Settings"], start = Date()
+        let settings = app.buttons["Settings"], returned = Date()
         if !settings.isHittable {
             print("CHECK something covers Mnesa: its own banner \(app.buttons["Pause reminder"].exists), an iOS alert \(alert.exists)")
         }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: settings)], timeout: 30), .completed, app.debugDescription)
-        print("CHECK Settings can be tapped after \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+        print("CHECK Settings can be tapped after \(String(format: "%.1f", Date().timeIntervalSince(returned))) s")
         settings.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Notification history'")).firstMatch.tap()
         let confirmed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kettle' AND NOT label CONTAINS 'Scheduled'")).firstMatch
