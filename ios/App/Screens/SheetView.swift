@@ -58,6 +58,7 @@ struct SheetView: View {
         }
         .ignoresSafeArea(.container)
         .onAppear { animated(.cssEaseOut(0.22)) { hasArrived = true } }
+        .onChange(of: identity) { pull = 0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in hasKeyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in hasKeyboard = false }
     }
@@ -66,9 +67,10 @@ struct SheetView: View {
     private func release(_ distance: CGFloat, _ predicted: CGFloat, _ height: CGFloat) {
         guard distance > 20, predicted > min(160, height * 0.4) else { return animated(.cssEaseOut(0.22)) { pull = 0 } }
         guard !reduceMotion, UIView.areAnimationsEnabled else { return model.sheet = nil }
-        let closing = identity
+        let closing = sheet
         withAnimation(.cssEaseOut(0.18)) { pull = height } completion: {
-            if identity == closing { model.sheet = nil } else { pull = 0 }
+            // A save that was still running may have put a question here in the meantime.
+            if model.sheet == closing { model.sheet = nil }
         }
     }
 
