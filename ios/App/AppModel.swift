@@ -22,6 +22,8 @@ final class Ticker {
 final class AppModel {
     var reminders: [Reminder] = []
     var coverage: [UUID: Coverage] = [:]
+    /// Alerts set beyond what is promised, while no other reminder needs the room.
+    var reach: [UUID: Date] = [:]
     var history: [HistoryEvent] = []
     var notificationsAllowed = false
 
@@ -146,6 +148,7 @@ final class AppModel {
         history = snapshot.history
         reminders = records.compactMap { $0.current?.reminder }
         coverage = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0.current?.coverage ?? .none) })
+        reach = Dictionary(uniqueKeysWithValues: records.compactMap { record in record.current?.reach.map { (record.id, $0) } })
         notificationsAllowed = snapshot.isAllowed
         updateList()
         // Something went wrong with nobody watching. It is said once, unless it is still wrong.

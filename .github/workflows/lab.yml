@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [testCalendar]
+        test: [journey]
     runs-on: macos-26-intel
     timeout-minutes: 45
     defaults:
@@ -31,9 +31,24 @@ jobs:
         timeout-minutes: 10
         run: |
           xcrun simctl bootstatus "$SIM" -b | tail -n 5
+          # A region whose weeks start on Monday, so that a request's own first weekday is really tested.
+          xcrun simctl spawn "$SIM" defaults write -g AppleLocale en_GB
+          xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
           xcrun simctl install "$SIM" build/derived/Build/Products/Debug-iphonesimulator/Lab.app
           xcrun simctl privacy "$SIM" grant calendar com.krowsingre.mnesa.lab
+      - name: Travel
+        if: matrix.test == 'journey'
+        run: |
+          B=com.krowsingre.mnesa.lab
+          sudo systemsetup -settimezone America/New_York || true
+          xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
+          xcrun simctl launch "$SIM" $B -journey; sleep 20
+          sudo systemsetup -settimezone Asia/Tokyo || true; date
+          xcrun simctl shutdown "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -n 1
+          xcrun simctl launch "$SIM" $B -arrived; sleep 1140
+          xcrun simctl terminate "$SIM" $B; xcrun simctl launch "$SIM" $B -arrived; sleep 15
       - name: Test
+        if: matrix.test != 'journey'
         timeout-minutes: 20
         run: |
           run() { rm -rf build/lab.xcresult; xcodebuild test-without-building -project Lab.xcodeproj -scheme Lab -destination "id=$SIM" -derivedDataPath build/derived -only-testing:LabUITests/LabUITests/${{ matrix.test }} -parallel-testing-enabled NO -resultBundlePath build/lab.xcresult > lab.log 2>&1; }
@@ -48,7 +63,7 @@ jobs:
         if: always()
         run: cat "$(xcrun simctl get_app_container "$SIM" com.krowsingre.mnesa.lab data)/Documents/log.jsonl" || true
       - name: Print what iOS did with the calendar alarms
-        if: always()
+        if: always() && matrix.test == 'testCalendar'
         run: |
           xcrun simctl spawn "$SIM" log show --last 25m --style compact --predicate '(process == "calaccessd" OR process == "SpringBoard" OR process == "usernotificationsd") AND (eventMessage CONTAINS[c] "alarm" OR eventMessage CONTAINS "mobilecal")' > alarms.log 2>&1 || true
           wc -l alarms.log

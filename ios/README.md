@@ -26,10 +26,16 @@ A request is a rule, so one repeating request can fire any number of times. `Sch
 
 1. No end, no down time: one repeating request, or a few repeating clock requests when the next alert is not a full interval away.
 2. No end, with down time, and the interval divides a day: one daily request on the phone's own clock for each time outside the down time. A clock change cannot move these into the down time. The reminder's own dates follow when Mnesa next runs. Alerts set one by one for a reminder with down time also keep their time on the phone's clock on a journey. When Mnesa next runs, it sets them again with the exact interval and end.
-3. With an end: one request per alert, when all of them fit.
-4. Anything else is an extended reminder, and Mnesa asks first. The next alerts are set one by one, and `ReminderEngine.shareRoom` adds more each time Mnesa runs: when it is opened, when an alert is tapped, cleared or answered with Okay, Pause or Stop, and when iOS grants a background refresh. If none of these happens in time, the alerts stop until one does.
+3. With an end: one request per alert, when they need at most half of the free room.
+4. With an end and more alerts than that: requests that repeat inside one named week (`WeekPacking.swift`), plus single alerts for what is left over. They end by themselves. Every hour for 7 days with nights off takes 28 to 40 requests instead of 112, and every hour for 30 days without down time takes 5.
+5. Anything else is an extended reminder, and Mnesa asks first. If its interval suits weekly requests, they are set as many days ahead as half of the room allows, and set further ahead whenever Mnesa runs. Otherwise the next alerts are set one by one, and `ReminderEngine.shareRoom` adds more each time Mnesa runs: when it is opened, when an alert is tapped, cleared or answered with Okay, Pause or Stop, and when iOS grants a background refresh. If none of these happens in time, the alerts stop until one does.
 
-Extended reminders are promised half of the room and use all of it. When another reminder needs room, they give back only what was not promised. The date shown is always the promised one.
+Extended reminders set one by one are promised half of the room and use all of it. When another reminder needs room, they give back only what was not promised. Mnesa shows both dates.
+
+Two things about weekly requests:
+
+- Without down time, a week is counted in a fixed time zone chosen so that its midnight falls just after the last alert.
+- With down time, a week follows the phone's clock only if the request leaves out its own calendar, and then it uses the region's first weekday. When those weeks do not suit the end and the alerts would not fit, Mnesa uses weeks of its own. iOS keeps these on the clock of home, so after a journey they can enter the down time until Mnesa next runs.
 
 Every change is saved, registered, read back from iOS and only then confirmed. If a step fails, the old schedule is put back and checked. If that fails too, Mnesa says so and tries again at every check.
 

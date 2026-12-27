@@ -48,7 +48,8 @@ struct SystemNotifications: NotificationGateway {
         case .clock(let match):
             return UNCalendarNotificationTrigger(dateMatching: match.components, repeats: true)
         case .once(let date):
-            if followsClock {
+            // Without a calendar of its own a request follows the phone, so the phone has to count years the same way.
+            if followsClock, Calendar.current.identifier == .gregorian {
                 let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
                 // In the hour that a clock change repeats, the clock alone does not tell which of the two is meant.
                 if Calendar(identifier: .gregorian).date(from: parts) == date { return UNCalendarNotificationTrigger(dateMatching: parts, repeats: false) }

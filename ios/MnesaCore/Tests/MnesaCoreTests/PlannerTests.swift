@@ -31,16 +31,16 @@ final class PlannerTests: XCTestCase {
         // Ends exactly by itself.
         guard case .ready(let short) = planner.plan(try reminder(1, .hours, for: Span(36, .hours)), now: nine, slotsUsedByOthers: 0) else { return XCTFail() }
         XCTAssertEqual(short.coverage, .complete)
-        XCTAssertEqual(short.requests.count, 36)
+        XCTAssertEqual(short.requests.count, 1)
         // Everything the audit found blocked, and the longest that fits.
-        for (minutes, hours, count) in [(7, 4, 34), (15, 12, 48), (30, 24, 48), (45, 36, 48), (60, 63, 63)] {
+        for (minutes, hours, count) in [(7, 4, 34), (7, 7, 60), (15, 6, 24), (15, 12, 4), (30, 24, 2), (45, 36, 32), (60, 63, 1), (10, 36, 6), (1, 36, 1), (60, 24 * 60, 9), (90, 24 * 7, 16)] {
             guard case .ready(let plan) = planner.plan(try reminder(minutes, .minutes, for: Span(hours, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail("\(minutes)"); continue }
             XCTAssertEqual(plan.coverage, .complete)
             XCTAssertEqual(plan.requests.count, count)
         }
         // Too long to set at once: never extended or shortened without asking.
-        for (count, unit) in [(30, .minutes), (7, .minutes), (1, .minutes)] as [(Int, TimeUnit)] {
-            guard case .needsChoice(let choice) = planner.plan(try reminder(count, unit, for: Span(36, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail(); continue }
+        for (count, unit) in [(50, .minutes), (7, .minutes), (11, .minutes)] as [(Int, TimeUnit)] {
+            guard case .needsChoice(let choice) = planner.plan(try reminder(count, unit, for: Span(72, .hours)), now: nine, slotsUsedByOthers: 0) else { XCTFail(); continue }
             XCTAssertNil(choice.restart)
             XCTAssertEqual(choice.limited?.coverage, .limited(through: at(Double(32 * count))))
         }

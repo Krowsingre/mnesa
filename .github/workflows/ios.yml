@@ -73,6 +73,13 @@ jobs:
             grep -E 'error:|CHECK|Test Case.*(passed|failed)' again.log | cut -c1-900
           fi
           exit $STATUS
+      - name: Print what iOS delivered
+        if: failure() && matrix.task == 'use'
+        timeout-minutes: 4
+        run: |
+          xcrun simctl spawn "$SIM" log show --last 20m --style compact --predicate '(process == "SpringBoard" OR process == "usernotificationsd") AND eventMessage CONTAINS "com.krowsingre.mnesa"' > delivery.log 2>&1 || true
+          wc -l delivery.log
+          grep -iE "deliver|publish|present|trigger|withdraw" delivery.log | cut -c1-240 | tail -n 120
       - name: Look for crashes
         if: always() && matrix.task == 'use'
         run: |
