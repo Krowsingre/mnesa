@@ -78,10 +78,14 @@ actor FakeNotifications: NotificationGateway {
 
     func put(_ request: ScheduledRequest, _ added: Date) { requests.append((request, added)) }
 
+    /// iOS may go on listing a request whose week is over.
+    var keepsSpent = false
+    func set(keepsSpent: Bool) { self.keepsSpent = keepsSpent }
+
     private func expire() { requests.removeAll {
         switch $0.request.trigger {
         case .once: date($0.request) <= clock.now
-        case .clock(let match): match.week != nil && next(match, after: clock.now) == nil
+        case .clock(let match): match.week != nil && !keepsSpent && next(match, after: clock.now) == nil
         case .every: false
         }
     } }
@@ -89,7 +93,12 @@ actor FakeNotifications: NotificationGateway {
     private func next(_ match: ClockMatch, after date: Date) -> Date? {
         var calendar = ClockMatch.gmt
         if match.isLocal == true { calendar.timeZone = QuietHours.phoneZone() }
-        if let week = match.week { calendar = WeekMatch.calendar(firstWeekday: week.firstWeekday, zone: week.offset.map { TimeZone(secondsFromGMT: $0)! } ?? QuietHours.phoneZone()) }
+        if let week = match.week {
+            // A request without a zone of its own is read with the week rules the phone has now.
+            let phone = WeekMatch.phoneWeek()!
+            calendar = week.zone.map { WeekMatch.calendar(firstWeekday: week.firstWeekday, minimumDays: week.minimumDays, zone: $0) }
+                ?? WeekMatch.calendar(firstWeekday: phone.firstWeekday, minimumDays: phone.minimumDays, zone: QuietHours.phoneZone())
+        }
         return calendar.nextDate(after: date, matching: match.fields, matchingPolicy: .nextTime)
     }
 

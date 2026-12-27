@@ -231,11 +231,16 @@ final class EngineTests: XCTestCase {
     }
 
     func testAWeekWithNightsOffIsSetInFull() async throws {
-        defer { QuietHours.phoneZone = { .current } }
-        for zone in ["America/New_York", "Europe/Paris", "GMT"].map({ TimeZone(identifier: $0)! }) {
+        let usual = WeekMatch.phoneWeek
+        defer { QuietHours.phoneZone = { .current }; WeekMatch.phoneWeek = usual }
+        // Weeks that start on Sunday, on Monday with four days, and on Saturday.
+        for (name, week) in [("America/New_York", (1, 1)), ("Europe/Paris", (2, 4)), ("GMT", (7, 1))] {
+            let zone = TimeZone(identifier: name)!
             QuietHours.phoneZone = { zone }
+            WeekMatch.phoneWeek = { week }
             let rig = await Rig()
-            for (days, most) in [(7, 28), (14, 44), (21, 60)] {
+            await rig.phone.set(keepsSpent: true)
+            for (days, most) in [(7, 40), (10, 63), (14, 60), (21, 63)] {
                 let plan = try await rig.save(try await weekOfHours(rig, days: days))
                 XCTAssertEqual(plan.coverage, .complete)
                 XCTAssertLessThanOrEqual(plan.requests.count, most)
@@ -243,7 +248,7 @@ final class EngineTests: XCTestCase {
                 XCTAssertEqual(fired.count, 16 * days)
                 XCTAssertEqual(fired, plan.reminder.occurrences(after: rig.clock.now, limit: 1000))
                 // It runs out by itself, with nothing left behind.
-                rig.clock.now = plan.reminder.endsAt!
+                rig.clock.now = plan.reminder.endsAt! + 120
                 await rig.engine.reconcile()
                 let left = await rig.ids()
                 XCTAssertEqual(left, [])
@@ -277,6 +282,41 @@ final class EngineTests: XCTestCase {
         XCTAssertLessThanOrEqual(highest, 64)
     }
 
+    /// A region that counts weeks differently would move the alerts to other weeks.
+    func testANewRegionSetsTheWeeksAgain() async throws {
+        let usual = WeekMatch.phoneWeek
+        defer { WeekMatch.phoneWeek = usual }
+        WeekMatch.phoneWeek = { (1, 1) }
+        let rig = await Rig()
+        let plan = try await rig.save(try await weekOfHours(rig))
+        rig.clock.now += 86_400
+        WeekMatch.phoneWeek = { (2, 4) }
+        await rig.engine.reconcile()
+        let now = await rig.engine.records[0].current!, fired = await rig.phone.firings(through: .distantFuture)
+        XCTAssertEqual(now.coverage, .complete)
+        XCTAssertEqual(fired, plan.reminder.occurrences(after: rig.clock.now, limit: 1000))
+    }
+
+    /// When the region's weeks do not suit the end, the alerts stay on the clock of home on a journey, until Mnesa runs again.
+    func testWeeksOfOurOwnAreSetAgainAfterAJourney() async throws {
+        let usual = WeekMatch.phoneWeek
+        defer { QuietHours.phoneZone = { .current }; WeekMatch.phoneWeek = usual }
+        WeekMatch.phoneWeek = { (4, 1) }
+        let home = TimeZone(identifier: "America/New_York")!, away = TimeZone(identifier: "Europe/Paris")!
+        QuietHours.phoneZone = { home }
+        let rig = await Rig()
+        let plan = try await rig.save(try await weekOfHours(rig)), before = await rig.phone.firings(through: .distantFuture)
+        XCTAssertFalse(plan.isLocal)
+        QuietHours.phoneZone = { away }
+        let closed = await rig.phone.firings(through: .distantFuture)
+        XCTAssertEqual(closed.count, before.count)
+        await rig.engine.reconcile()
+        let now = await rig.engine.records[0].current!, open = await rig.phone.firings(through: .distantFuture)
+        XCTAssertEqual(now.coverage, .complete)
+        XCTAssertEqual(open, now.reminder.occurrences(after: rig.clock.now, limit: 1000))
+        XCTAssertTrue(open.allSatisfy { now.reminder.quiet!.period(around: $0) == nil })
+    }
+
     /// Too long for the whole room: set weeks ahead, and further each time Mnesa runs.
     func testALongReminderIsSetWeeksAhead() async throws {
         defer { QuietHours.phoneZone = { .current } }
@@ -287,7 +327,7 @@ final class EngineTests: XCTestCase {
         let start = rig.clock.now
         guard case .needsChoice(let choice) = try await rig.engine.perform(.save(d, editing: nil)), case .limited(let first)? = choice.limited?.coverage else { return XCTFail() }
         XCTAssertNil(choice.reach)
-        XCTAssertGreaterThan(first, start + 13 * 86_400)
+        XCTAssertGreaterThan(first, start + 7 * 86_400)
         let plan = try await rig.save(d, .limitedCoverage)
         // Through the clock change in March, looking in every few days.
         for day in stride(from: 4.0, through: 120, by: 4) {

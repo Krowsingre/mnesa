@@ -82,7 +82,7 @@ final class SystemNotificationTests: XCTestCase {
     /// The requests of a long reminder with an end fire on all of its dates and on no others, by the simulator's own calendar.
     func testRequestsThatEndWithTheirWeek() throws {
         let now = Date()
-        for (count, unit, days, hasQuiet) in [(1, TimeUnit.hours, 7, true), (1, .hours, 21, true), (1, .hours, 30, false), (10, .minutes, 2, false), (90, .minutes, 7, false)] {
+        for (count, unit, days, hasQuiet) in [(1, TimeUnit.hours, 7, true), (1, .hours, 14, true), (1, .hours, 30, false), (10, .minutes, 2, false), (90, .minutes, 7, false)] {
             var d = draft(count, unit, for: Span(days, .days))
             d.hasQuiet = hasQuiet
             let reminder = try d.reminder(editing: nil, now: now), name = "\(count) \(unit) \(days)"

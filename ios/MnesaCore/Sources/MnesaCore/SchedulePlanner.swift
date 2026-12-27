@@ -29,9 +29,10 @@ public struct ClockMatch: Codable, Equatable, Hashable, Sendable {
     public var components: DateComponents {
         var result = DateComponents()
         if let week {
-            let zone = week.offset.flatMap { TimeZone(secondsFromGMT: $0) }
-            result.calendar = WeekMatch.calendar(firstWeekday: week.firstWeekday, zone: zone ?? .autoupdatingCurrent)
-            result.timeZone = zone
+            if let zone = week.zone {
+                result.calendar = WeekMatch.calendar(firstWeekday: week.firstWeekday, minimumDays: week.minimumDays, zone: zone)
+                result.timeZone = zone
+            }
             result.yearForWeekOfYear = week.year
             result.weekOfYear = week.number
         } else if isLocal != true {
@@ -56,6 +57,15 @@ public enum RequestTrigger: Codable, Equatable, Sendable {
     case every(seconds: Int)
     case clock(ClockMatch)
     case once(Date)
+
+    /// The only alert, or the last one of a request that ends by itself. The distant past for one without an end.
+    var lastDate: Date {
+        switch self {
+        case .once(let date): date
+        case .clock(let match): match.week?.last ?? .distantPast
+        case .every: .distantPast
+        }
+    }
 }
 
 public struct ScheduledRequest: Codable, Equatable, Identifiable, Sendable {
@@ -72,14 +82,7 @@ public struct ScheduledRequest: Codable, Equatable, Identifiable, Sendable {
         id.hasPrefix(prefix) ? id.dropFirst(prefix.count).split(separator: ".").first.flatMap { UUID(uuidString: String($0)) } : nil
     }
 
-    /// The only alert, or the last one of a request that ends by itself. The distant past for one without an end.
-    var fireDate: Date {
-        switch trigger {
-        case .once(let date): date
-        case .clock(let match): match.week?.last ?? .distantPast
-        case .every: .distantPast
-        }
-    }
+    var fireDate: Date { trigger.lastDate }
 
     /// iOS may be delivering it at this moment, so it must not be removed.
     func isArriving(at now: Date) -> Bool { fireDate <= now && fireDate > now.addingTimeInterval(-5) }
@@ -121,6 +124,8 @@ public struct SchedulePlan: Codable, Equatable, Sendable {
     }
     /// Its requests end by themselves instead of repeating forever.
     var isPacked: Bool { requests.contains { if case .clock(let match) = $0.trigger { match.week != nil } else { false } } }
+    /// Its weeks are counted as the phone counts them now.
+    var countsWeeksAsPhone: Bool { requests.allSatisfy { if case .clock(let match) = $0.trigger { match.week?.isCurrent ?? true } else { true } } }
     /// The last alert that is set but not promised, because another reminder may need the room.
     public var reach: Date? {
         guard case .limited(let through) = coverage, let last = requests.last?.fireDate, last > through else { return nil }

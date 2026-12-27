@@ -333,6 +333,7 @@ public actor ReminderEngine {
         let allowed = await gateway.isAllowed()
         for record in book.records where record.isDeleting { await finishDeleting(record) }
         await updateHistory()
+        await removeSpent()
         // Read again each time: making room for one reminder can change the next.
         for id in book.records.map(\.id) {
             guard var record = book.records.first(where: { $0.id == id }) else { continue }
@@ -373,6 +374,10 @@ public actor ReminderEngine {
         }
         guard allowed, plan.reminder.status(at: now) == .active else { return }
         var plan = plan
+        if !plan.countsWeeksAsPhone {
+            await gateway.removePending(ids: plan.requests.map(\.id))
+            return await reschedule(&record, plan.reminder, now: now, allowed: true)
+        }
         if plan.reminder.quiet != nil, let old = plan.zone, old != SchedulePlanner.zone(at: now), plan.isLocal {
             let zone = SchedulePlanner.zone(at: now)
             if plan.isPacked || plan.requests.contains(where: { $0.followsClock == true }) {
@@ -460,7 +465,8 @@ public actor ReminderEngine {
             let needed = plan.needed(at: now).count
             switch planner.plan(reminder, now: now, slotsUsedByOthers: used, keeping: needed) {
             case .ready(let whole):
-                if whole.requests.count <= max(SchedulePlanner.share(of: SchedulePlanner.usable - used), needed) { _ = try? await commit(whole, replacing: record) }
+                // One with an end may take what it needs, as when it is saved. Promises to others are counted as used.
+                if reminder.endsAt != nil || whole.requests.count <= max(SchedulePlanner.share(of: SchedulePlanner.usable - used), needed) { _ = try? await commit(whole, replacing: record) }
             case .needsChoice(let choice):
                 // A day more is worth setting it again.
                 if let further = choice.limited, further.isPacked, case .limited(let date) = further.coverage, date.timeIntervalSince(through) >= 86_400 {
@@ -547,6 +553,14 @@ public actor ReminderEngine {
         book = next
         await gateway.removePending(ids: Array(given))
         return given.count
+    }
+
+    /// iOS can keep a request whose week is over. It would never fire again, but it takes room.
+    private func removeSpent() async {
+        let now = clock().addingTimeInterval(-60)
+        let spent = Set(book.records.flatMap { ($0.current?.requests ?? []).filter { !$0.isExpected(at: now) }.map(\.id) })
+        let left = await gateway.pending().map(\.id).filter(spent.contains)
+        if !left.isEmpty { await gateway.removePending(ids: left) }
     }
 
     /// Alerts nobody owns are removed only when the reminder file was read in full.
