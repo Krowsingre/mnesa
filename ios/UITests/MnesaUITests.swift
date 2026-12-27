@@ -63,6 +63,40 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(card.waitForNonExistence(timeout: 15))
     }
 
+    func testASwipeDownClosesASheet() {
+        app.buttons["New reminder"].tap()
+        let heading = app.staticTexts["New reminder"], cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        func pull(from element: XCUIElement, by distance: CGFloat) {
+            let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        // A short pull lets go of nothing, and the button under the finger is not pressed.
+        pull(from: app.buttons["Heart icon"], by: 60)
+        sleep(1)
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertFalse(app.buttons["Heart icon"].isSelected)
+        // Further down the content, the same movement scrolls.
+        app.swipeUp()
+        pull(from: app.buttons["None"], by: 100)
+        XCTAssertTrue(app.buttons["Save"].exists)
+        // While typing, it puts the keyboard away first.
+        app.swipeDown()
+        if !cancel.exists { app.buttons["New reminder"].tap() }
+        type("Tea", into: app.textFields["Reminder"])
+        pull(from: heading, by: 300)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(cancel.exists)
+        screenshot("before the swipe")
+        pull(from: heading, by: 300)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        screenshot("after the swipe")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        pull(from: app.staticTexts["Settings"], by: 250)
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+    }
+
     func testAnAlertAppearsWhileTheAppIsOpen() {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
