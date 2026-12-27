@@ -65,10 +65,17 @@ final class MnesaUITests: XCTestCase {
 
     func testASwipeDownClosesASheet() {
         app.buttons["New reminder"].tap()
-        let heading = app.staticTexts["New reminder"], cancel = app.buttons["Cancel"]
+        let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         func pull(from element: XCUIElement, by distance: CGFloat) {
             let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        /// Pulls on the middle of the row that holds the element, which is the sheet's heading.
+        func pull(rowOf element: XCUIElement, by distance: CGFloat) {
+            let frame = element.frame
+            print("CHECK pulling at \(frame.midY), texts named New reminder: \(app.staticTexts.matching(identifier: "New reminder").count)")
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width / 2, dy: frame.midY))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .default, thenHoldForDuration: 0.3)
         }
         // A short pull lets go of nothing, and the button under the finger is not pressed.
@@ -91,18 +98,18 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save"].exists)
         XCTAssertGreaterThan(style.frame.minY, before + 20, "The content did not scroll")
         // While typing, it puts the keyboard away first.
-        for _ in 0..<3 where !heading.isHittable { pull(from: app, by: 150) }
+        for _ in 0..<3 where !cancel.isHittable { pull(from: app, by: 150) }
         type("Tea", into: app.textFields["Reminder"])
-        pull(from: heading, by: 300)
+        pull(rowOf: cancel, by: 300)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
         XCTAssertTrue(cancel.exists)
         screenshot("before the swipe")
-        pull(from: heading, by: 300)
+        pull(rowOf: cancel, by: 300)
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
         screenshot("after the swipe")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
-        pull(from: app.staticTexts["Settings"], by: 250)
+        pull(rowOf: app.buttons["Done"], by: 250)
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
     }
 
