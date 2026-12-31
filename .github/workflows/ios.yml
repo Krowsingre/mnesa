@@ -39,7 +39,10 @@ jobs:
           grep -E "warning:" build.log | grep -v appintents | sort -u | head -30 || true
       - name: Start the simulator
         timeout-minutes: 10
-        run: xcrun simctl bootstatus "$SIM" -b | tail -n 5
+        run: |
+          xcrun simctl bootstatus "$SIM" -b | tail -n 5
+          xcrun simctl ui "$SIM" appearance dark
+          xcrun simctl ui "$SIM" appearance
       - name: Compare with the prototype
         if: startsWith(matrix.task, 'compare')
         timeout-minutes: 14
@@ -60,6 +63,7 @@ jobs:
           ONLY=$(grep -oE "\[only test[A-Za-z]+\]" <<< "$MESSAGE" | grep -oE "test[A-Za-z]+" | sed 's|^|/MnesaUITests/|' || true)
           run() { rm -rf build/ui.xcresult; xcodebuild test-without-building -project Mnesa.xcodeproj -scheme Mnesa -destination "id=$SIM" -derivedDataPath build/derived -only-testing:MnesaUITests$ONLY -parallel-testing-enabled NO -resultBundlePath build/ui.xcresult > ui.log 2>&1; }
           STATUS=0; run || STATUS=$?
+          echo "CHECK the simulator is $(xcrun simctl ui "$SIM" appearance)"
           # Only a simulator that never started the tests gets a second chance. A failed test does not.
           if grep -q "failed to initialize for UI testing" ui.log; then
             echo "The simulator did not start the tests. Restarting it."
