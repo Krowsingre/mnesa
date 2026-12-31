@@ -10,28 +10,40 @@ extension Color {
                   opacity: hasAlpha ? Double(hex & 255) / 255 : 1)
     }
 
-    static func white(_ alpha: Double) -> Color { Color(.sRGB, white: 1, opacity: alpha / 255) }
+    /// The approved dark color and its counterpart in the light look.
+    init(_ dark: UInt32, light: UInt32) {
+        let dark = UIColor(Color(hex: dark)), light = UIColor(Color(hex: light))
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .light ? light : dark })
+    }
 
-    static let canvas = Color(hex: 0x111416)
-    static let panel = Color(hex: 0x1C2023)
-    static let sheet = Color(hex: 0x191D20)
-    static let field = Color(hex: 0x252A2E)
-    static let mint = Color(hex: 0xB2E7D1)
-    static let ink = Color(hex: 0xF3F5F4)
-    static let muted = Color(hex: 0x969FA2)
-    static let hint = Color(hex: 0x939DA0)
-    static let danger = Color(hex: 0xF19991)
+    /// White laid thinly over a dark surface, or a little more black over a light one.
+    static func veil(_ alpha: Double) -> Color {
+        let dark = UIColor(white: 1, alpha: alpha / 255), light = UIColor(white: 0, alpha: alpha * 1.6 / 255)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? light : dark })
+    }
+
+    static let canvas = Color(0x111416, light: 0xF1F4F3)
+    static let panel = Color(0x1C2023, light: 0xFFFFFF)
+    static let sheet = Color(0x191D20, light: 0xF9FBFA)
+    static let field = Color(0x252A2E, light: 0xE9EEEC)
+    static let mint = Color(0xB2E7D1, light: 0x1B6E54)
+    /// Text on a mint surface.
+    static let onMint = Color(0x18332B, light: 0xFFFFFF)
+    static let ink = Color(0xF3F5F4, light: 0x15201C)
+    static let muted = Color(0x969FA2, light: 0x566265)
+    static let hint = Color(0x939DA0, light: 0x566265)
+    static let danger = Color(0xF19991, light: 0xB3362D)
 }
 
 extension ReminderIcon {
     var color: Color {
         switch self {
-        case .water: Color(hex: 0x89C6ED)
-        case .move: Color(hex: 0xB4E3C6)
-        case .eye: Color(hex: 0xC8B6ED)
-        case .book: Color(hex: 0xEFC28F)
-        case .heart: Color(hex: 0xECAAA9)
-        case .bell: Color(hex: 0xC5CDD0)
+        case .water: Color(0x89C6ED, light: 0x1F6FA8)
+        case .move: Color(0xB4E3C6, light: 0x2B7A4B)
+        case .eye: Color(0xC8B6ED, light: 0x6A4FB0)
+        case .book: Color(0xEFC28F, light: 0x96580F)
+        case .heart: Color(0xECAAA9, light: 0xB2403E)
+        case .bell: Color(0xC5CDD0, light: 0x4F5B5F)
         }
     }
 }

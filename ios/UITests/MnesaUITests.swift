@@ -113,6 +113,56 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
     }
 
+    func testTheLookCanBeChosen() {
+        /// The middle of the screen's left edge, which shows only the background.
+        func brightness() -> CGFloat {
+            let image = XCUIScreen.main.screenshot().image.cgImage!
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+            return CGFloat(pixel[0]) / 255
+        }
+        /// A slow machine needs a while to change its look.
+        func expect(light: Bool, _ step: String) {
+            let start = Date()
+            var isLight = !light
+            while isLight != light, Date().timeIntervalSince(start) < 30 { sleep(1); isLight = brightness() > 0.5 }
+            print("CHECK \(step): \(isLight ? "light" : "dark") after \(Int(Date().timeIntervalSince(start))) s, the device is set to \(XCUIDevice.shared.appearance.rawValue)")
+            if isLight != light { screenshot("wrong look, \(step)") }
+            XCTAssertEqual(isLight, light, step)
+        }
+        func choose(_ look: String) {
+            app.buttons["Settings"].tap()
+            XCTAssertTrue(app.buttons[look].waitForExistence(timeout: 10))
+            app.buttons[look].tap()
+            screenshot("settings \(look)")
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+        }
+        // The build machine sets the simulator to dark before the tests.
+        print("CHECK the test itself sees \(UIScreen.main.traitCollection.userInterfaceStyle.rawValue), the device is set to \(XCUIDevice.shared.appearance.rawValue)")
+        expect(light: false, "System on a dark iPhone")
+        choose("Light")
+        expect(light: true, "Light chosen")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15))
+        expect(light: true, "Light after a restart")
+        choose("System")
+        expect(light: false, "System chosen")
+        choose("Dark")
+        expect(light: false, "Dark chosen")
+        choose("System")
+        XCUIDevice.shared.appearance = .light
+        defer { XCUIDevice.shared.appearance = .dark }
+        sleep(5)
+        print("CHECK the test itself sees \(UIScreen.main.traitCollection.userInterfaceStyle.rawValue) after the change")
+        XCUIDevice.shared.press(.home)
+        screenshot("Home Screen after the change")
+        app.activate()
+        expect(light: true, "the iPhone turned light")
+    }
+
     func testAnAlertAppearsWhileTheAppIsOpen() {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
@@ -176,11 +226,13 @@ final class MnesaUITests: XCTestCase {
         for _ in 1...3 {
             XCTAssertTrue(alert.waitForExistence(timeout: 100))
             banner.press(forDuration: 1.5)
-            if springboard.buttons["Okay"].waitForExistence(timeout: 10) { break }
+            if springboard.buttons["Stop"].waitForExistence(timeout: 10) { break }
             print("error: the press on the alert came too late, waiting for the next alert")
             XCUIDevice.shared.press(.home)
         }
         XCTAssertTrue(springboard.buttons["Stop"].exists)
+        XCTAssertTrue(springboard.buttons["Pause"].exists)
+        XCTAssertFalse(springboard.buttons["Okay"].exists)
         let buttons = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         buttons.name = "alert buttons"
         buttons.lifetime = .keepAlways
@@ -201,6 +253,14 @@ final class MnesaUITests: XCTestCase {
         let confirmed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kettle' AND NOT label CONTAINS 'Scheduled'")).firstMatch
         XCTAssertTrue(confirmed.waitForExistence(timeout: 15), app.debugDescription)
         screenshot("history")
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["Clear history?"].waitForExistence(timeout: 10))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(confirmed.waitForExistence(timeout: 10))
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["Clear history?"].waitForExistence(timeout: 10))
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["No notifications yet."].waitForExistence(timeout: 15))
         app.buttons["Done"].tap()
         card.tap()
         app.swipeUp()

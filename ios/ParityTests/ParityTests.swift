@@ -13,6 +13,7 @@ final class ParityTests: XCTestCase {
         var web: String?
         var allSizes = false
         var typeSize = DynamicTypeSize.large
+        var isLight = false
         var setUp: (AppModel) -> Void
     }
 
@@ -114,6 +115,18 @@ final class ParityTests: XCTestCase {
                 guard case .needsChoice(let choice) = SchedulePlanner().plan(long, now: Samples.now, slotsUsedByOthers: 3) else { return XCTFail("no choice") }
                 m.sheet = .choice(.toggle(long.id), choice)
             },
+            Scene(name: "clear-history") { $0.sheet = .clearHistory },
+            Scene(name: "light-home", isLight: true) { $0.reminders[2].isPaused = true },
+            Scene(name: "light-empty", isLight: true) { $0.reminders = [] },
+            Scene(name: "light-new", isLight: true) { $0.openEditor(nil) },
+            Scene(name: "light-edit-end", isLight: true) { [self] in editor($0, 1) { $0.hasQuiet = true }; $0.editorError = ReminderDraft.Problem.missingTitle.message },
+            Scene(name: "light-settings", isLight: true) { $0.appearance = .light; $0.sheet = .settings },
+            Scene(name: "light-history", isLight: true) { m in
+                m.history = [event("Drink water", "Take a moment to hydrate.", .banner, .preview), event("Read a chapter", "Pick up where you left off.", .silent, .observed)]
+                m.sheet = .history
+            },
+            Scene(name: "light-clear-history", isLight: true) { $0.sheet = .clearHistory },
+            Scene(name: "light-banner", isLight: true) { $0.alerts.add(InAppAlert($0.reminders[0])) },
             Scene(name: "large-home", typeSize: .accessibility3) { _ in },
             Scene(name: "large-home-end", typeSize: .accessibility3) { _ in },
             Scene(name: "large-editor", typeSize: .accessibility3) { [self] in editor($0, 2) },
@@ -233,7 +246,7 @@ final class ParityTests: XCTestCase {
         let view = RootView(insets: EdgeInsets(top: 51, leading: 0, bottom: 34, trailing: 0))
             .environment(model)
             .environment(\.dynamicTypeSize, scene.typeSize)
-            .preferredColorScheme(.dark)
+        window.overrideUserInterfaceStyle = scene.isLight ? .light : .dark
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
         window.rootViewController = controller

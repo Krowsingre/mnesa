@@ -7,6 +7,7 @@ enum Sheet: Equatable {
     case delete(UUID)
     case settings
     case history
+    case clearHistory
     case choice(ReminderChange, ScheduleChoice)
     case notice(title: String, message: String)
 }
@@ -30,6 +31,7 @@ final class AppModel {
     var filter = ReminderFilter.all
     var sort: ReminderSort { didSet { defaults.set(sort.rawValue, forKey: "sort") } }
     var uses24Hour: Bool { didSet { defaults.set(uses24Hour, forKey: "uses24Hour") } }
+    var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
 
     var sheet: Sheet?
     var draft = ReminderDraft()
@@ -59,6 +61,7 @@ final class AppModel {
         self.clock = clock
         sort = defaults.string(forKey: "sort").flatMap(ReminderSort.init) ?? .nextUp
         uses24Hour = defaults.bool(forKey: "uses24Hour")
+        appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         listDate = clock()
         ticker = Ticker(now: clock())
     }
@@ -115,7 +118,7 @@ final class AppModel {
         switch action {
         case .pause: await carryOut(.pause(id), .ask)
         case .stop: await carryOut(.stop(id), .ask)
-        case .okay, nil: break
+        case nil: break
         }
     }
 
@@ -242,6 +245,18 @@ final class AppModel {
     /// Opens the reminder that did not fit, also after its switch was used.
     func adjust(_ change: ReminderChange) {
         if case .toggle(let id) = change { openEditor(id) } else { cancelChoice(change) }
+    }
+
+    func clearHistory() {
+        Task {
+            do {
+                try await engine.clearHistory()
+                history = await engine.history.events
+                if sheet == .clearHistory { sheet = .history }
+            } catch {
+                sheet = .notice(title: "History not cleared", message: "Your iPhone could not save the change. Try again.")
+            }
+        }
     }
 
     func delete(_ id: UUID) {

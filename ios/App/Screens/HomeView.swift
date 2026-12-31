@@ -32,9 +32,9 @@ struct HomeView: View {
             Spacer()
             Button { model.sheet = .settings } label: {
                 Icon(.sliders, 20)
-                    .foregroundStyle(Color(hex: 0xBCC4C6))
+                    .foregroundStyle(Color(0xBCC4C6, light: 0x46524F))
                     .frame(width: 39, height: 39)
-                    .background(Color.white(8), in: Circle())
+                    .background(Color.veil(8), in: Circle())
                     .touchArea(width: 39, height: 39)
             }
             .buttonStyle(PressStyle())
@@ -76,7 +76,7 @@ struct HomeView: View {
                         .type(13, isSelected ? 550 : 400)
                         .foregroundStyle(isSelected ? Color.mint : .muted)
                         .padding(.vertical, 8).padding(.horizontal, 15)
-                        .background(isSelected ? Color(hex: 0xB2E7D11B) : .white(6), in: RoundedRectangle(cornerRadius: 20, style: .circular))
+                        .background(isSelected ? Color(0xB2E7D11B, light: 0x1B6E541F) : .veil(6), in: RoundedRectangle(cornerRadius: 20, style: .circular))
                         .touchArea(height: 32)
                 }
                 .buttonStyle(PressStyle())
@@ -111,7 +111,7 @@ struct HomeView: View {
                 Text("+").type(24, 300, tracking: -0.2, lineHeight: 1)
                 Text("New reminder").type(15, 600, tracking: -0.2)
             }
-            .foregroundStyle(Color(hex: 0x18332B))
+            .foregroundStyle(Color.onMint)
             .frame(maxWidth: .infinity, minHeight: 53)
             .background(Color.mint, in: RoundedRectangle(cornerRadius: 18, style: .circular))
         }
@@ -133,7 +133,7 @@ struct HeroCard: View {
         let next = model.nextUp
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Circle().fill(Color.mint).frame(width: 6, height: 6).shadow(color: Color(hex: 0xB2E7D177), radius: 5)
+                Circle().fill(Color.mint).frame(width: 6, height: 6).shadow(color: Color(0xB2E7D177, light: 0x1B6E5444), radius: 5)
                 Text(next == nil ? "Schedule" : "Next reminder").textCase(.uppercase).type(11, 600, tracking: 1.7).foregroundStyle(Color.mint)
             }
             Group {
@@ -142,7 +142,7 @@ struct HeroCard: View {
             .lineLimit(1)
             .minimumScaleFactor(0.4)
             .type(51, 350, tracking: -2.8, lineHeight: 1.15, tabular: true)
-            .foregroundStyle(Color(hex: 0xEDFFF6))
+            .foregroundStyle(Color(0xEDFFF6, light: 0x123A2D))
             .padding(.top, 11).padding(.bottom, 16)
             Text(next?.reminder.title ?? (model.reminders.isEmpty ? "No reminders yet" : "No upcoming alerts"))
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
@@ -150,19 +150,19 @@ struct HeroCard: View {
                 .containerRelativeWidth(0.9)
             Text(next.map { model.text.when($0.due, now: model.listDate) + " · " + ReminderText.every($0.reminder.interval) } ?? "Create or resume a reminder below")
                 .type(13)
-                .foregroundStyle(Color(hex: 0xA6BEB6))
+                .foregroundStyle(Color(0xA6BEB6, light: 0x45635A))
                 .padding(.top, 5)
         }
         .padding(.vertical, 24).padding(.horizontal, 22)
         .frame(maxWidth: .infinity, minHeight: 183, alignment: .topLeading)
         .background {
             ZStack {
-                GeometryReader { CSSGradient.fill(120, [Color(hex: 0x253B36), Color(hex: 0x1C302D)], $0.size) }
+                GeometryReader { CSSGradient.fill(120, [Color(0x253B36, light: 0xDDEFE8), Color(0x1C302D, light: 0xC9E4D9)], $0.size) }
                 Waves().padding(1)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .circular))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .circular).strokeBorder(Color(hex: 0xB2E7D116), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .circular).strokeBorder(Color(0xB2E7D116, light: 0x1B6E5426), lineWidth: 1))
         // The countdown is left out, so VoiceOver does not announce every second.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(next.map { "Next reminder: \($0.reminder.title)" } ?? (model.reminders.isEmpty ? "No reminders yet" : "All quiet. No upcoming alerts"))
@@ -221,14 +221,14 @@ struct ReminderCard: View {
                         .opacity(isOn ? 1 : 0.55)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(reminder.title).lineLimit(typeSize.isAccessibilitySize ? nil : 1).type(16, 550, tracking: -0.25)
-                        Text(ReminderText.every(reminder.interval)).type(13).foregroundStyle(Color(hex: 0xA1A9AC))
+                        Text(ReminderText.every(reminder.interval)).type(13).foregroundStyle(Color(0xA1A9AC, light: 0x566265))
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(isOn ? 1 : 0.55)
                     Color.clear.frame(width: 44, height: 26).anchorPreference(key: SwitchPlace.self, value: .center) { $0 }
                 }
-                Rectangle().fill(Color.white(16)).frame(height: 1).padding(.top, 15)
+                Rectangle().fill(Color.veil(16)).frame(height: 1).padding(.top, 15)
                 WrapLayout(spacing: 12, lastIsTrailing: true) {
                     HStack(spacing: 5) {
                         Icon(reminder.endsAt == nil ? .infinity : .clock, 15)
@@ -238,13 +238,13 @@ struct ReminderCard: View {
                         Icon(reminder.alert == .silent ? .silent : .bell, 14)
                         Text(reminder.alert.title).type(12)
                     }
-                    Text(text.cardNext(reminder, now: now)).type(12).foregroundStyle(Color(hex: 0xC7D1CE))
+                    Text(text.cardNext(reminder, now: now)).type(12).foregroundStyle(Color(0xC7D1CE, light: 0x2E3A37))
                 }
-                .foregroundStyle(Color(hex: 0x9DA6A8))
+                .foregroundStyle(Color(0x9DA6A8, light: 0x566265))
                 .padding(.top, 12)
             }
             .padding(17)
-            .box(.panel, radius: 21, border: .white(5))
+            .box(.panel, radius: 21, border: .veil(5))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardStyle())
