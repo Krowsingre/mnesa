@@ -11,11 +11,11 @@ struct MintSwitch: View {
     var body: some View {
         Button(action: action) {
             Capsule()
-                .fill(isOn ? Color.mint : Color(hex: 0x41474A))
+                .fill(isOn ? Color.mint : Color(0x41474A, light: 0xBFC8C5))
                 .frame(width: 44, height: 26)
                 .overlay(alignment: .leading) {
                     Circle()
-                        .fill(isOn ? Color(hex: 0x203B32) : Color(hex: 0xF4F6F5))
+                        .fill(isOn ? Color(0x203B32, light: 0xFFFFFF) : Color(0xF4F6F5, light: 0xFFFFFF))
                         .frame(width: 20, height: 20)
                         .offset(x: isOn ? 21 : 3)
                         .animation(reduceMotion ? nil : .cssEase(0.2), value: isOn)
@@ -42,12 +42,12 @@ struct Segments<Value: Hashable>: View {
                     Text(option.title)
                         .type(13, isSelected ? 550 : 400)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(isSelected ? Color(hex: 0xF1F5F4) : Color(hex: 0xAAB2B4))
+                        .foregroundStyle(isSelected ? Color(0xF1F5F4, light: 0x15201C) : Color(0xAAB2B4, light: 0x566265))
                         .padding(.vertical, 10).padding(.horizontal, 2)
                         .frame(maxWidth: .infinity)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 11, style: .circular).fill(Color(hex: 0x3B4346))
+                                RoundedRectangle(cornerRadius: 11, style: .circular).fill(Color(0x3B4346, light: 0xFFFFFF))
                                     .shadow(color: .black.opacity(2 / 15), radius: 2.5, y: 2)
                             }
                         }
@@ -87,15 +87,15 @@ struct WideButton: View {
     private var color: Color {
         switch kind {
         case .plain: .mint
-        case .primary: Color(hex: 0x18332B)
+        case .primary: Color.onMint
         case .danger: .danger
         }
     }
     private var fill: Color {
         switch kind {
-        case .plain: Color(hex: 0xB2E7D10E)
+        case .plain: Color(0xB2E7D10E, light: 0x1B6E5414)
         case .primary: .mint
-        case .danger: Color(hex: 0xFB8D860C)
+        case .danger: Color(0xFB8D860C, light: 0xB3362D12)
         }
     }
 }

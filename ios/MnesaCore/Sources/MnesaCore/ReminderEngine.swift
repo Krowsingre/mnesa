@@ -621,6 +621,17 @@ public actor ReminderEngine {
         try? historyStore.save(history)
     }
 
+    public func clearHistory() async throws {
+        try await exclusively {
+            var empty = self.history
+            empty.clear(at: self.clock())
+            try self.historyStore.save(empty)
+            self.history = empty
+            // The store keeps the previous copy, which still has the old list.
+            try? self.historyStore.save(empty)
+        }
+    }
+
     // MARK: Helpers
 
     private func record(_ id: UUID) throws -> ReminderRecord {

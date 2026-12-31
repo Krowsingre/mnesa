@@ -66,7 +66,7 @@ struct Waves: View {
                 path.move(to: CGPoint(x: 107 + 5 * n, y: 210))
                 path.addCurve(to: CGPoint(x: 390, y: 22 + 5 * n),
                               control1: CGPoint(x: 270 + 5 * n, y: 130), control2: CGPoint(x: 155 + 6 * n, y: -15 + 4 * n))
-                context.stroke(path, with: .color(Color(hex: 0xA6E6CE).opacity(0.1 + 0.006 * n)), lineWidth: 0.8)
+                context.stroke(path, with: .color(Color(0xA6E6CE, light: 0x2C8A69).opacity(0.1 + 0.006 * n)), lineWidth: 0.8)
             }
         }
         .accessibilityHidden(true)

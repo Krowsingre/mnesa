@@ -26,7 +26,7 @@ struct SheetView: View {
                     ScrollViewReader { scroll in
                         ScrollView {
                             VStack(spacing: 0) {
-                                Capsule().fill(Color.white(48)).frame(width: 35, height: 4).padding(.bottom, 18).accessibilityHidden(true)
+                                Capsule().fill(Color.veil(48)).frame(width: 35, height: 4).padding(.bottom, 18).accessibilityHidden(true)
                                 content
                             }
                             .padding(EdgeInsets(top: 10, leading: 20, bottom: isEditor ? 4 : 36, trailing: 20))
@@ -104,7 +104,7 @@ struct SheetView: View {
                 .padding(EdgeInsets(top: 12, leading: 20, bottom: 34, trailing: 20))
             }
         }
-        .overlay(alignment: .top) { Color.white(10).frame(height: 1) }
+        .overlay(alignment: .top) { Color.veil(10).frame(height: 1) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
     }
 
@@ -115,6 +115,7 @@ struct SheetView: View {
         case .delete: "delete"
         case .settings: "settings"
         case .history: "history"
+        case .clearHistory: "clear history"
         case .choice: "choice"
         case .notice: "notice"
         }
@@ -126,6 +127,7 @@ struct SheetView: View {
         case .delete(let id): DeleteView(id: id, title: model.reminder(id)?.title ?? "")
         case .settings: SettingsView()
         case .history: HistoryView()
+        case .clearHistory: ClearHistoryView()
         case .choice(let change, let choice): ChoiceView(change: change, choice: choice)
         case .notice(let title, let message): NoticeView(title: title, message: message)
         }
@@ -157,7 +159,7 @@ struct HeaderButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).type(15, isPrimary ? 600 : 400)
-                .foregroundStyle(isPrimary ? Color.mint : Color(hex: 0xAEB6B9))
+                .foregroundStyle(isPrimary ? Color.mint : Color(0xAEB6B9, light: 0x566265))
                 .padding(.vertical, 5)
                 .touchArea(width: 34, height: 28)
         }
@@ -170,7 +172,7 @@ private struct Message: View {
     var text: String
     var body: some View {
         Text(text).type(15, lineHeight: 1.5)
-            .foregroundStyle(Color(hex: 0xB9C2C3))
+            .foregroundStyle(Color(0xB9C2C3, light: 0x3F4B4D))
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -185,6 +187,17 @@ struct DeleteView: View {
         Message(text: "“\(title)” and its future alerts will be removed.")
         WideButton(title: "Delete reminder", kind: .danger) { model.delete(id) }.padding(.top, 15)
         WideButton(title: "Cancel") { model.sheet = .editor(id) }.padding(.top, 17)
+    }
+}
+
+struct ClearHistoryView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        SheetHeader(title: "Clear history?") {} trailing: {}
+        Message(text: "Every notification in this list will be removed. Your reminders and their future alerts stay as they are.")
+        WideButton(title: "Clear history", kind: .danger) { model.clearHistory() }.padding(.top, 15)
+        WideButton(title: "Cancel") { model.sheet = .history }.padding(.top, 17)
     }
 }
 

@@ -89,7 +89,7 @@ struct EditorView: View {
 
         if let error = model.editorError {
             Text(error).type(13)
-                .foregroundStyle(Color(hex: 0xFFAAA0))
+                .foregroundStyle(Color(0xFFAAA0, light: 0xB3362D))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 10)
                 .id("error")
@@ -139,7 +139,7 @@ struct EditorView: View {
         .padding(.vertical, 3).padding(.horizontal, 1)
     }
 
-    private func prompt(_ text: String) -> Text { Text(text).foregroundStyle(Color(hex: 0x737D81)) }
+    private func prompt(_ text: String) -> Text { Text(text).foregroundStyle(Color(0x737D81, light: 0x667174)) }
 
     private func limited(_ text: Binding<String>, _ limit: Int) -> Binding<String> {
         Binding(get: { text.wrappedValue }, set: { text.wrappedValue = String($0.prefix(limit)) })
@@ -240,7 +240,7 @@ private extension View {
     /// A tap anywhere in the box starts editing, not only on the text.
     @ViewBuilder func fieldBox(isFocused: Bool = false, _ setFocus: (() -> Void)? = nil) -> some View {
         let field = padding(15)
-            .box(.field, radius: 14, border: isFocused ? Color(hex: 0xB2E7D188) : .white(6))
+            .box(.field, radius: 14, border: isFocused ? Color(0xB2E7D188, light: 0x1B6E5488) : .veil(6))
             .tint(Color.mint)
         if let setFocus {
             field.contentShape(Rectangle()).onTapGesture(perform: setFocus)

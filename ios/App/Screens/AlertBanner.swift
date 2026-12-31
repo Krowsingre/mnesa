@@ -15,7 +15,7 @@ struct AlertBanner: View {
                 Spacer()
                 Text("now").type(12)
             }
-            .foregroundStyle(Color(hex: 0xBECBC7))
+            .foregroundStyle(Color(0xBECBC7, light: 0x56635F))
             .padding(.bottom, 9)
             Text(alert.title).type(15, 700)
             Text(alert.message).type(14, lineHeight: 1.4).padding(.top, 4).padding(.bottom, 12)
@@ -29,7 +29,7 @@ struct AlertBanner: View {
         }
         .padding(17)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .box(Color(hex: 0x343B3CF5), radius: 24, border: .white(23))
+        .box(Color(0x343B3CF5, light: 0xFFFFFFF5), radius: 24, border: .veil(23))
         .compositingGroup()
         .shadow(color: .black.opacity(1 / 3), radius: 20, y: 12)
         // The fill is slightly see-through, so what lies behind it is blurred.
@@ -57,7 +57,7 @@ struct AlertBanner: View {
                 .padding(10)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.white(12), in: RoundedRectangle(cornerRadius: 11, style: .circular))
+                .background(Color.veil(12), in: RoundedRectangle(cornerRadius: 11, style: .circular))
                 .touchArea(height: 36)
         }
         .buttonStyle(PressStyle())

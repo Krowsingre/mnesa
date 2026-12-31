@@ -52,10 +52,19 @@ public struct HistoryLog: Codable, Equatable, Sendable {
     /// Newest first.
     public private(set) var events: [HistoryEvent] = []
 
+    /// Nothing up to this moment is listed again, although Notification Center may still show it.
+    private var clearedAt: Date?
+
     public init() {}
+
+    public mutating func clear(at now: Date) {
+        events = []
+        clearedAt = now
+    }
 
     /// One entry per alert: a confirmed state replaces an unconfirmed one, never the other way round.
     public mutating func add(_ event: HistoryEvent) {
+        if let clearedAt, event.date <= clearedAt { return }
         if let id = event.reminderID, let index = events.firstIndex(where: {
             $0.reminderID == id && abs($0.date.timeIntervalSince(event.date)) < 1
         }) {

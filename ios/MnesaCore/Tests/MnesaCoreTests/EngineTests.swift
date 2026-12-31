@@ -560,6 +560,34 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(events.map(\.state), [.observed, .unconfirmed])
     }
 
+    func testClearedHistoryStaysCleared() async throws {
+        var rig = await Rig()
+        let plan = try await rig.save(draft(30, .minutes)), id = plan.requests[0].id
+        rig.clock.now = at(65)
+        await rig.phone.deliver(id, at(60))
+        await rig.engine.reconcile()
+        let before = await rig.engine.history.events
+        XCTAssertEqual(before.map(\.date), [at(60), at(30)])
+        try await rig.engine.clearHistory()
+        // The alert is still in Notification Center, and can still be tapped.
+        await rig.engine.reconcile()
+        await rig.engine.confirm(DeliveredAlert(requestID: id, date: at(60)))
+        let cleared = await rig.engine.history.events
+        XCTAssertEqual(cleared, [])
+        let previous = try String(contentsOf: rig.folder.appendingPathComponent("history.json.previous"), encoding: .utf8)
+        XCTAssertFalse(previous.contains(plan.reminder.title))
+        rig.engine = ReminderEngine(directory: rig.folder, files: rig.files, gateway: rig.phone, clock: { [clock = rig.clock] in clock.now })
+        rig.clock.now = at(91)
+        await rig.engine.start()
+        let events = await rig.engine.history.events
+        XCTAssertEqual(events.map(\.date), [at(90)])
+    }
+
+    func testHistorySavedBeforeItCouldBeClearedStillOpens() throws {
+        let old = #"{"events":[{"id":"6F1E3C52-7E0C-4B0E-9B57-2F3C4B8A9D10","title":"Tea","message":"","alert":"banner","date":0,"state":"preview"}]}"#
+        XCTAssertNoThrow(try JSONDecoder().decode(HistoryLog.self, from: Data(old.utf8)))
+    }
+
     func testAskingForPermissionDoesNotShiftTheSchedule() async throws {
         let rig = await Rig()
         await rig.phone.set(answer: (true, 25))

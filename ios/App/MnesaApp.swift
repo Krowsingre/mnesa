@@ -34,7 +34,7 @@ struct MnesaApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .preferredColorScheme(.dark)
+                .background(WindowAppearance(appearance: model.appearance))
                 .task {
                     await SystemNotifications().removeTestAppAlerts()
                     await model.start()

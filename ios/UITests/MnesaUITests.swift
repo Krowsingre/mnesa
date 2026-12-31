@@ -113,6 +113,43 @@ final class MnesaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
     }
 
+    func testTheLookCanBeChosen() {
+        /// The middle of the screen's left edge, which shows only the background.
+        func brightness() -> CGFloat {
+            sleep(2)
+            let image = XCUIScreen.main.screenshot().image.cgImage!
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+            return CGFloat(pixel[0]) / 255
+        }
+        func choose(_ look: String) {
+            app.buttons["Settings"].tap()
+            XCTAssertTrue(app.buttons[look].waitForExistence(timeout: 10))
+            app.buttons[look].tap()
+            screenshot("settings \(look)")
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+        }
+        XCUIDevice.shared.appearance = .dark
+        XCTAssertLessThan(brightness(), 0.2)
+        choose("Light")
+        XCTAssertGreaterThan(brightness(), 0.8)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15))
+        XCTAssertGreaterThan(brightness(), 0.8)
+        screenshot("light after a restart")
+        choose("System")
+        XCTAssertLessThan(brightness(), 0.2)
+        XCUIDevice.shared.appearance = .light
+        XCTAssertGreaterThan(brightness(), 0.8)
+        choose("Dark")
+        XCTAssertLessThan(brightness(), 0.2)
+        choose("System")
+        XCUIDevice.shared.appearance = .dark
+    }
+
     func testAnAlertAppearsWhileTheAppIsOpen() {
         app.buttons["New reminder"].tap()
         let title = app.textFields["Reminder"]
@@ -201,6 +238,14 @@ final class MnesaUITests: XCTestCase {
         let confirmed = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kettle' AND NOT label CONTAINS 'Scheduled'")).firstMatch
         XCTAssertTrue(confirmed.waitForExistence(timeout: 15), app.debugDescription)
         screenshot("history")
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["Clear history?"].waitForExistence(timeout: 10))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(confirmed.waitForExistence(timeout: 10))
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["Clear history?"].waitForExistence(timeout: 10))
+        app.buttons["Clear history"].tap()
+        XCTAssertTrue(app.staticTexts["No notifications yet."].waitForExistence(timeout: 15))
         app.buttons["Done"].tap()
         card.tap()
         app.swipeUp()

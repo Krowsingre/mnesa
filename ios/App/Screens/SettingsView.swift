@@ -29,6 +29,8 @@ struct SettingsView: View {
         }
         .buttonStyle(PressStyle())
         .padding(.top, 10)
+        FieldLabel("Appearance").padding(.top, 20)
+        Segments(options: Appearance.allCases.map { ($0, $0.title) }, selected: model.appearance) { model.appearance = $0 }
         FieldLabel("Notifications").padding(.top, 20)
         Hint(notifications).padding(.top, 1)
         Hint("Pausing freezes the interval countdown. A fixed duration continues to count down while paused. Editing a schedule restarts it. Editing only the message or alert style preserves its timing.")
@@ -78,6 +80,9 @@ struct HistoryView: View {
                     }
                 } trailing: {}
                 .accessibilityElement(children: .combine)
+            }
+            if !model.history.isEmpty {
+                WideButton(title: "Clear history", kind: .danger) { model.sheet = .clearHistory }.padding(.top, 7)
             }
         }
         .padding(.bottom, model.history.isEmpty ? 0 : 10)
