@@ -118,7 +118,7 @@ final class AppModel {
         switch action {
         case .pause: await carryOut(.pause(id), .ask)
         case .stop: await carryOut(.stop(id), .ask)
-        case .okay, nil: break
+        case nil: break
         }
     }
 

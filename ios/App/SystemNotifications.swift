@@ -20,7 +20,7 @@ struct SystemNotifications: NotificationGateway {
         _ = try? await center.requestAuthorization(options: [.alert, .sound])
     }
 
-    enum Action: String, CaseIterable { case okay = "Okay", pause = "Pause", stop = "Stop" }
+    enum Action: String, CaseIterable { case pause = "Pause", stop = "Stop" }
 
     /// Buttons that work without opening Mnesa. Each of them, and clearing the alert, lets Mnesa add more alerts.
     static func registerCategory() {

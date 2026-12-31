@@ -51,7 +51,7 @@ struct SettingsView: View {
             guard reminder.status(at: now) == .active else { return nil }
             if model.coverage[reminder.id] == .failed { return "“\(reminder.title)” is not scheduled. Open Mnesa again to retry." }
             guard case .limited(let through) = model.coverage[reminder.id] else { return nil }
-            return "“\(reminder.title)” is scheduled through \(model.text.reach(through, model.reach[reminder.id], now: now)). Open Mnesa or tap Okay on an alert before then to continue."
+            return "“\(reminder.title)” is scheduled through \(model.text.reach(through, model.reach[reminder.id], now: now)). Open Mnesa before then to continue."
         }
         return (["Your iPhone delivers alerts while Mnesa is closed. Focus and your notification settings still apply."] + limited).joined(separator: " ")
     }

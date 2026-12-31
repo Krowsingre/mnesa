@@ -119,7 +119,7 @@ public struct ReminderText: Sendable {
     }
 
     public func coverage(through date: Date, reach further: Date? = nil, now: Date) -> String {
-        "Scheduled through \(reach(date, further, now: now)). Open Mnesa or tap Okay on an alert before then to continue."
+        "Scheduled through \(reach(date, further, now: now)). Open Mnesa before then to continue."
     }
 }
 

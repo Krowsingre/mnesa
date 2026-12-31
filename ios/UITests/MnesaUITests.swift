@@ -213,11 +213,13 @@ final class MnesaUITests: XCTestCase {
         for _ in 1...3 {
             XCTAssertTrue(alert.waitForExistence(timeout: 100))
             banner.press(forDuration: 1.5)
-            if springboard.buttons["Okay"].waitForExistence(timeout: 10) { break }
+            if springboard.buttons["Stop"].waitForExistence(timeout: 10) { break }
             print("error: the press on the alert came too late, waiting for the next alert")
             XCUIDevice.shared.press(.home)
         }
         XCTAssertTrue(springboard.buttons["Stop"].exists)
+        XCTAssertTrue(springboard.buttons["Pause"].exists)
+        XCTAssertFalse(springboard.buttons["Okay"].exists)
         let buttons = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         buttons.name = "alert buttons"
         buttons.lifetime = .keepAlways
