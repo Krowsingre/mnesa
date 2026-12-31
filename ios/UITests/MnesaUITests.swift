@@ -139,23 +139,28 @@ final class MnesaUITests: XCTestCase {
             app.buttons["Done"].tap()
             XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
         }
-        XCUIDevice.shared.appearance = .dark
-        expect(light: false, "the iPhone is dark")
+        // The build machine sets the simulator to dark before the tests.
+        print("CHECK the test itself sees \(UIScreen.main.traitCollection.userInterfaceStyle.rawValue), the device is set to \(XCUIDevice.shared.appearance.rawValue)")
+        expect(light: false, "System on a dark iPhone")
         choose("Light")
         expect(light: true, "Light chosen")
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15))
         expect(light: true, "Light after a restart")
-        screenshot("light after a restart")
         choose("System")
         expect(light: false, "System chosen")
-        XCUIDevice.shared.appearance = .light
-        expect(light: true, "the iPhone turned light")
         choose("Dark")
         expect(light: false, "Dark chosen")
         choose("System")
-        XCUIDevice.shared.appearance = .dark
+        XCUIDevice.shared.appearance = .light
+        defer { XCUIDevice.shared.appearance = .dark }
+        sleep(5)
+        print("CHECK the test itself sees \(UIScreen.main.traitCollection.userInterfaceStyle.rawValue) after the change")
+        XCUIDevice.shared.press(.home)
+        screenshot("Home Screen after the change")
+        app.activate()
+        expect(light: true, "the iPhone turned light")
     }
 
     func testAnAlertAppearsWhileTheAppIsOpen() {
